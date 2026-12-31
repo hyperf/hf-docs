@@ -351,6 +351,8 @@ type Session interface{ExecContext(context.Context, string, ...any) (database/sq
 
 完整模块保留 `poolguard.WithTenant` 和连接池诊断工具 `Probe`。导入此包会注册 MySQL 驱动。随附运行时只包含子包 [`poolguard/mysqlsession`](#poolguardmysqlsession)。
 
+连接复用时的会话隔离也适用于其他数据库。这里的两个公开函数目前仅支持 MySQL。`WithTenant` 虽接收 `*sql.DB`，但直接执行 `SET @tenant = ?` 和 `SET @tenant = NULL`，不会自动选择方言。PostgreSQL、SQL Server 和 SQLite 应按各自的会话或事务语义处理，通用事务入口见 [`data/transaction`](#datatransaction)。仓库中的 `poolguard/cmd/redisprobe` 是独立的 Redis 实验命令，不提供租户回调。
+
 两个包的 `WithTenant` 使用相同的 `@tenant` 设置和清理流程。`poolguard.Session` 和 `mysqlsession.Session` 的方法相同，但它们是两个独立定义的接口。迁移时要把回调签名一并改成 `func(mysqlsession.Session) error`。如果原先靠导入 `poolguard` 注册驱动，还要补上驱动注册。
 
 `Probe` 用于复现连接复用和取消问题，必须提供带截止时间的上下文。仅接受本地隔离测试库 `m3test`，用户为 `m3`，TCP 地址为 `127.0.0.1:13306` 或 `127.0.0.1:14000`。检查会创建并清理测试表。出错时通过 `Report.Cases` 和 `Passed` 查看中断位置，全部检查及清理结束后再核对 `OK` 和返回错误。
