@@ -167,4 +167,6 @@ HF_CFG__COMPONENTS__MAILER__LIMIT=5 go run . mailer info
 
 执行 `hf check .`，重启应用后用正常 JSON 请求和预期时长的上传分别验证。若文件中已有上述字符串键，可用 `HF_CFG__HTTP__READ_TIMEOUT=150s` 覆盖读取时限。单独增加字节上限无法延长读写时间。
 
-这些时限作用于监听器上的所有路由。流式响应宜放在独立的监听器上，显式关闭写入时限，并为每个流管理取消和空闲期限。自建服务可用 `application.ServeWithTimeouts` 传入 `application.HTTPTimeouts`，其中各字段零值表示关闭。原有 `application.Serve` 只设置请求头时限。网络超时无法强行停止仍在计算的处理器，也无法判断写操作是否已提交。
+这些时限作用于监听器上的所有路由。流式响应宜放在独立的监听器上，显式关闭写入时限，并为每个流管理取消和空闲期限。网络超时无法强行停止仍在计算的处理器，也无法判断写操作是否已提交。
+
+受管服务由 `kernel` 将上述配置传给 [`httpserver.ServeWithTimeouts`](../api/go/application.md#httpserver)。自建服务使用同一函数时，需显式传入 `httpserver.HTTPTimeouts`，各字段为零表示关闭对应时限。直接使用 `httpserver.Serve` 只设置 5 秒请求头时限。旧项目仍可使用 `application.Serve` 和 `application.ServeWithTimeouts`。

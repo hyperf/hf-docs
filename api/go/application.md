@@ -84,7 +84,7 @@ type Lifecycle struct
 
 自己管理监听地址时，调用 `httpserver.Serve`，传入已创建的 `net.Listener`、处理器和正数停机宽限期 `grace`。服务接管监听器。即使启动参数校验失败，也会关闭已传入的监听器，调用可选的 `closeApp` 并合并错误。不要再用 `defer` 重复释放这些资源。
 
-当前主线的所有随附运行时都包含此包。已有的 `application.HTTPTimeouts` 可直接传给 `httpserver.ServeWithTimeouts`。处理器实现的 `application.Drainer` 也会生效。时限和停机顺序见 [`application`](#application)。
+主线 CLI 随附的运行时都包含此包。`kernel` 启动 HTTP 服务时调用 `httpserver.ServeWithTimeouts` 并传入[配置中的时限](../../core/config.md#设置受管-http-时限)，由内核负责应用清理。已有的 `application.HTTPTimeouts` 可直接传给 `httpserver.ServeWithTimeouts`。处理器实现的 `application.Drainer` 也会生效。时限和停机顺序见 [`application`](#application)。
 
 ~~~text
 func Serve(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration) error

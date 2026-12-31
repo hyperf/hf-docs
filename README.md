@@ -68,7 +68,7 @@ HF 是一个 Go 应用框架。同一个业务方法可以处理 HTTP 请求，�
 
 | 参考页 | 可以查到什么 |
 | --- | --- |
-| [应用与生命周期](api/go/application.md) | 创建项目、装配应用、启动服务和安排停机。 |
+| [应用与生命周期](api/go/application.md) | 用 `kernel` 装配和运行应用，或用 [`httpserver`](api/go/application.md#httpserver) 托管 HTTP 监听器并安排停机。 |
 | [配置与容器](api/go/configuration.md) | 区分配置加载、动态更新和依赖的有效期。 |
 | [上下文、事件与并行任务](api/go/context.md) | 传递请求状态、调度有关联的任务、组合处理步骤，或用 [`macro`](api/go/context.md#macro) 注册扩展函数。 |
 | [切面与代码生成](api/go/aop.md) | 选择显式调用链、编译期绑定或生成包装方法。 |
