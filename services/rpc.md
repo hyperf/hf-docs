@@ -409,7 +409,7 @@ func main() {
 | 解码深度 | PHP 默认深度为 512。包括响应外层在内，数组和对象最多嵌套 511 层。超限或含未配对的 UTF-16 转义时默认返回 `-32603` |
 | 超时 | 每次读写的期限为 1 分钟，处理器预算为 2 秒。断连或停服会取消处理器上下文，停服时等待处理器退出 |
 
-调用下游时要传递 `ctx`，让处理器能及时响应取消。Go 客户端可用 [`protocol.NewMux`](#go-调用-php-hyperf-服务)。
+调用下游时要传递 `ctx`，让处理器能及时响应取消。Go 客户端可用 [`wire.NewMux`](#go-调用-php-hyperf-服务)。
 
 ### 多路复用服务摘流
 
@@ -470,6 +470,8 @@ server, err := rpc.NewMultiplexServerWithOptions(2*time.Second, rpc.MultiplexOpt
 
 PHP 端启用 `hyperf/rpc-multiplex` 的 `multiplex.default` 协议，将 TCP 监听器的接收回调交给 `Hyperf\RpcMultiplex\TcpServer::onReceive`，分帧采用 `Hyperf\RpcMultiplex\Constant::DEFAULT_SETTINGS`。服务注册名为 `ExampleService`，方法 `echo(string $message): string` 原样返回参数，并保留请求上下文中的 `trace`。先核对实际注册路径为 `/example/echo`。
 
+示例使用当前主线的 [`rpc/wire`](../api/go/rpc.md#rpcwire)。若应用固定在只提供 `protocol` 的版本，可保留 `github.com/hyperf/hf/protocol` 导入并调用 `protocol.NewMux`。
+
 在 HF 应用中将以下代码保存为 `cmd/mux-call/main.go`。运行 `go run ./cmd/mux-call 127.0.0.1:19505`，地址换成 PHP 服务的监听地址。程序先检查心跳，再发起一次调用，预期输出 `你好 demo-1`。也可先启动[上面的 Go 回显示例](#php-hyperf-调用-go-服务)检查调用代码。
 
 ~~~go
@@ -484,7 +486,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/hyperf/hf/protocol"
+	"github.com/hyperf/hf/rpc/wire"
 )
 
 func main() {
@@ -503,7 +505,7 @@ func call(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
-	mux, err := protocol.NewMux(conn, 8)
+	mux, err := wire.NewMux(conn, 8)
 	if err != nil {
 		conn.Close()
 		return err
@@ -545,7 +547,7 @@ func call(ctx context.Context, addr string) error {
 
 `Mux` 只按帧通道分发字节。每次调用都要生成独立的 JSON `id`，收到响应后先核对 `id`，再检查 `error`。超出 JavaScript 安全整数范围的业务编号可用字符串传递。`Call` 的 Go 错误只反映传输和调用状态。PHP 异常可能带有类名和消息，返回给外部前要筛选。
 
-心跳使用通道 0，与普通请求共用并发额度。额度用尽时 `Call` 或 `Ping` 会返回 `protocol.ErrBusy`。请求写完后若等待响应时上下文被取消，`Mux` 会丢弃该通道的迟到结果，远端操作仍可能完成。写帧中断或等待心跳超时可能关闭整条连接。断连后显式重建，先核对写入结果再决定是否重试。
+心跳使用通道 0，与普通请求共用并发额度。额度用尽时 `Call` 或 `Ping` 会返回 `wire.ErrBusy`。请求写完后若等待响应时上下文被取消，`Mux` 会丢弃该通道的迟到结果，远端操作仍可能完成。写帧中断或等待心跳超时可能关闭整条连接。断连后显式重建，先核对写入结果再决定是否重试。
 
 切换服务端时，先在相同请求上比较以下行为。表中数字是响应载荷里的 RPC 错误码。
 

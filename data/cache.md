@@ -41,6 +41,39 @@ func main() {
 
 读取命中只更新使用顺序，覆盖写入才会同时重置有效期。到期就算未命中，过期条目在访问或替换时回收。键可用任意字符串。`Set` 和 `Get` 都复制字节切片。`nil` 和空切片也可以命中，请用 `hit` 判断。
 
+## 缓存 JSON 时保留大整数
+
+用标准库 `encoding/json` 把商品编号读入 `map[string]any` 时，默认的 `float64` 无法精确表示 `9007199254740993`。用 [`codec/json`](../api/go/utilities.md#codecjson) 读写缓存字节串，动态字段里的数字会保留为标准库的 `json.Number`。如果商品字段固定，也可以直接解码到带 `uint64` 编号的结构体。
+
+在包含 `codec/json` 的应用根目录保存为 `cached_json_test.go`。这个测试只检查写入前的编码和读出后的解码，无需启动 Redis。
+
+~~~go
+package main
+
+import (
+    "encoding/json"
+    "testing"
+
+    hfjson "github.com/hyperf/hf/codec/json"
+)
+
+func TestCachedProductID(t *testing.T) {
+    raw, err := hfjson.Encode(map[string]uint64{"id": 9007199254740993})
+    if err != nil {
+        t.Fatal(err)
+    }
+    item, err := hfjson.Decode[map[string]any](raw)
+    if err != nil {
+        t.Fatal(err)
+    }
+    if item["id"] != json.Number("9007199254740993") {
+        t.Fatalf("id = %v (%T)", item["id"], item["id"])
+    }
+}
+~~~
+
+运行 `go test -count=1 cached_json_test.go`，看到 `ok` 表示编号的类型和数值都保留了下来。
+
 ## 配置 Redis
 
 用 `hf new --preset minimal --with cache` 创建的[商品应用](database.md#准备商品应用)已在 `modules/app/redis.go` 引入 Redis 组件并注册缓存。命令或路由处理函数需要 Redis 客户端时，在参数里写 `*redis.Client`，需要缓存时写 `*cache.Store`。
@@ -191,7 +224,7 @@ go run . products title
 
 已有同步 `go-redis/v9` 客户端时，调用 `store, err := cache.New(client, "inventory_local")` 即可创建缓存。客户端仍由创建者关闭。
 
-命名空间只允许 1–64 个英文字母、数字、下划线或连字符。用命名空间区分应用和环境，用业务键区分租户、权限范围和数据版本。键不能为空。写入和回填的 TTL 至少为 1 毫秒，按整毫秒向下取整。缓存原样存储字节，使用 JSON 时由调用方负责序列化。
+命名空间只允许 1–64 个英文字母、数字、下划线或连字符。用命名空间区分应用和环境，用业务键区分租户、权限范围和数据版本。键不能为空。写入和回填的 TTL 至少为 1 毫秒，按整毫秒向下取整。缓存原样存储字节，使用 JSON 时由调用方负责[编码和解码](#缓存-json-时保留大整数)。
 
 | 方法 | 行为 |
 | --- | --- |

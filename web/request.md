@@ -159,7 +159,7 @@ curl -i -X PATCH http://127.0.0.1:19503/products/preview \
 
 `Optional[T]` 只适用于 `web.Bind` 的 `json` 来源。`T` 支持字符串、布尔值、有符号或无符号整数（不含 `uintptr`）及其单层指针。切片、嵌套包装、双层指针和查询串绑定都会导致配置错误。
 
-只在输入结构体中使用 `Optional[T]`，通过 `Get()` 取值后再构建响应或模型。`BindJSON` 仍遵循标准 JSON 解码规则。
+只在输入结构体中使用 `Optional[T]`，通过 `Get()` 取值后再构建响应或模型。`BindJSON` 的[正文解码规则](#按键读取与嵌套-json)与 `Bind` 有所不同。
 
 实际写入时，用业务授权替换 `validation.Allow`，检查资源归属，只更新有权修改的列。
 
@@ -179,7 +179,7 @@ curl -i -X PATCH http://127.0.0.1:19503/products/preview \
 
 为什么 `Post` 能读到数量，`Get` 却读不到？`Get` 优先取查询串中同名的顶层键。这里的 `item=` 虽然值为空，仍会覆盖正文中的整个 `item` 对象。
 
-只从正文取值时，用 `Post` 读取单个字段，或用 `BindJSON` 绑定嵌套结构体。`BindJSON` 拒绝未知的结构体字段，字段名的大小写匹配和重复键处理遵循 Go 的 `encoding/json`。
+只从正文取值时，用 `Post` 读取单个字段，或用 `BindJSON` 绑定嵌套结构体。`web.BindJSON` 先检查媒体类型和正文大小，再按 [`codec/json` 的规则](../api/go/utilities.md#codecjson)解码，成功后执行授权和校验。解码时拒绝未知的结构体字段，字段名的大小写匹配和重复键处理遵循 Go 的 `encoding/json`。
 
 `web.NewServer` 在路由和中间件执行前预解析 `application/json` 和 `text/json`，成功后恢复正文供绑定读取。绑定 JSON 时请发送 `application/json`。
 

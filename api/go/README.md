@@ -17,19 +17,24 @@
 | --- | --- | --- |
 | 启动应用或托管已有监听器 | [`kernel`](application.md#kernel) 负责装配与运行，[`httpserver`](application.md#httpserver) 负责 HTTP 监听和关闭 | 项目创建用根包 `hf`。路由和响应在 `web`。 |
 | 合并配置或注册服务 | [`provider`](configuration.md#provider) 合并配置，[`di`](configuration.md#di) 注册类型和管理生命周期 | 可在调用文件中使用别名 `configprovider`。`Assemble` 会拒绝 `dependencies` 等可执行配置。 |
+| 读写一份 JSON 文档 | [`codec/json`](utilities.md#codecjson) 提供 `json.Encode` 和 `json.Decode[T]` | 与标准库 `encoding/json` 同时使用时，把 HF 包导入为 `hfjson`。 |
+| 迁移 Blade 模板 | [`blade.New`](contracts.md#viewblade) 转换受支持的语法，返回 `*view.Renderer` | 只接收可信模板，不执行 PHP。原生 Go HTML 模板直接用 `view.New`。 |
+| 读写 RPC 帧 | [`rpc/wire`](rpc.md#rpcwire) 处理长度帧和多路复用 | 顺序调用和带通道 ID 的多路复用要选择对应的帧格式。 |
 | 生成接口文档 | [`openapi.Generate`](contracts.md#openapi) | 使用显式声明生成 OpenAPI 3.0.3。 |
 | 计数 | [`counter.Local` 与 `counter.NewShared`](cache.md#counter) | 前者为进程内计数，后者借用 Redis 客户端。 |
 | 操作数据库 | [`data/transaction`](database.md#datatransaction) 负责事务，[`poolguard/mysqlsession`](database.md#poolguardmysqlsession) 临时设置 MySQL 会话变量 | 驱动由应用选择。`data.Open` 面向本地订单实验，`poolguard.Probe` 只在隔离环境使用。 |
 | 调度和投递 | 进程内任务用 `task`，跨进程投递看 [`queue`](queue.md#queue)，定时触发用 `schedule` | `async` 仅兼容特定订单协议。`queue/reliable` 在 Redis 保存作业状态，还需要投递驱动。 |
 | 为方法增加切面 | `aspect.Bind` 直接返回可调用的方法，`aop.Bind` 是编译期标记 | [核对构建方式](../../core/aop.md)，避免漏掉织入步骤。 |
 
-当前主线新增 `openapi`、`counter`、`httpserver`，分别与 `swagger`、`memory`、`application` 共享原有类型。可以逐个文件迁移。反射得到的类型包路径仍指向原声明包，按类型注册依赖时无需重复注册。旧项目先按下节核对依赖。随附运行时默认包含 `openapi`、`httpserver` 和 `poolguard/mysqlsession`。`counter` 和 `memory` 只随使用 Redis 的组合提供，包括 `--with redis`、`cache`、`queue`、`schedule` 和 `--preset service`。固定版本项目请按实际模块版本确认。
+当前主线新增 `openapi`、`counter`、`httpserver`，分别与 `swagger`、`memory`、`application` 共享原有类型。可以逐个文件迁移。反射得到的类型包路径仍指向原声明包，按类型注册依赖时无需重复注册。
+
+主线 CLI 新建应用时，随附运行时默认包含 `codec/json`、`view/blade`、`rpc/wire`、`openapi`、`httpserver` 和 `poolguard/mysqlsession`。原先导入 `serializer`、`viewengine`、`protocol` 的代码可以继续使用。`counter` 和 `memory` 只随使用 Redis 的组合提供，包括 `--with redis`、`cache`、`queue`、`schedule` 和 `--preset service`。旧项目和固定版本项目请按下节核对依赖。
 
 同一文件需要运行时和组件配置时，为组件使用明确的导入别名，例如 `dbcomponent "github.com/hyperf/hf/components/database"`。这样 `dbcomponent.Options` 和 `database.Session` 可以共用。其余可按需使用 `queuecomponent`、`rediscomponent`、`sentrycomponent`。若同时使用原生 gRPC 与 HF，保留 `grpc.Server`，把 `github.com/hyperf/hf/grpc` 导入为 `hfgrpc`。组件发现所用的 `//hyperf:component` 空白导入仍需保留。
 
 ## 确认应用实际使用的版本
 
-本页对应 [HF 099adf3 的公开声明](https://github.com/hyperf/hf/blob/099adf3cc214dcee5117ad73fdd04cfb851af6fc/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
+本页对应 [HF 966db3c 的公开声明](https://github.com/hyperf/hf/blob/966db3c43cc07b272b944f588086e4f81a6861a7/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
 
 在应用模块根目录执行下列命令。第一条显示模块版本及替换路径，后两条分别查类型和方法。找不到标识符时，先对照当前依赖和[升级说明](../../quick-start/install.md)，不要仅凭 CLI 版本判断。
 
@@ -67,6 +72,7 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`async`](queue.md#async) | 仅处理 order.changed v1 订单队列与租约 | 队列与可靠投递 |
 | [`cache`](cache.md#cache) | 缓存读写、提前刷新与租约 | 缓存与存储 |
 | [`carbon`](utilities.md#carbon) | 解析与计算日期时间 | 集合与常用工具 |
+| [`codec/json`](utilities.md#codecjson) | 读写单个 JSON 文档，保留大整数精度 | 集合与常用工具 |
 | [`collection`](utilities.md#collection) | 转换、分组和筛选集合 | 集合与常用工具 |
 | [`components/database`](database.md#componentsdatabase) | 装配数据库连接和读写池 | 数据库与事务 |
 | [`components/queue`](brokers.md#componentsqueue) | 从应用配置装配队列驱动 | 消息代理 |
@@ -107,7 +113,7 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`poolguard`](database.md#poolguard) | 运行 MySQL 本地诊断与旧版租户回调 | 数据库与事务 |
 | [`poolguard/mysqlsession`](database.md#poolguardmysqlsession) | 在一次回调内设置并清理 MySQL 租户变量 | 数据库与事务 |
 | [`process`](application.md#process) | 管理子进程与退出信号 | 应用与生命周期 |
-| [`protocol`](rpc.md#protocol) | 读写长度帧与复用连接 | RPC 与传输协议 |
+| [`protocol`](rpc.md#protocol) | 长度帧与复用连接的兼容入口 | RPC 与传输协议 |
 | [`provider`](configuration.md#provider) | 装配应用与组件配置 | 配置与容器 |
 | [`queue`](queue.md#queue) | 创建消息、注册处理器与控制重试 | 队列与可靠投递 |
 | [`queue/kafka`](brokers.md#queuekafka) | 按分区消费和移交 Kafka 消息 | 消息代理 |
@@ -119,11 +125,12 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`queue/reliable`](queue.md#queuereliable) | 管理任务状态、租约和重试 | 队列与可靠投递 |
 | [`resource`](contracts.md#resource) | 投影业务对象与生成分页链接 | 资源、模板与接口描述 |
 | [`rpc`](rpc.md#rpc) | 处理 JSON-RPC、强类型调用与多路复用 | RPC 与传输协议 |
+| [`rpc/wire`](rpc.md#rpcwire) | 读写长度帧和带通道 ID 的多路复用帧 | RPC 与传输协议 |
 | [`rpn`](utilities.md#rpn) | 求值十进制后缀表达式 | 集合与常用工具 |
 | [`schedule`](tasks.md#schedule) | 解析计划、补跑与多实例协调 | 定时任务与后台执行 |
 | [`scout`](orm.md#scout) | 将模型变更投影到 Elasticsearch 索引 | ORM 与索引 |
 | [`sentry`](sentry.md#sentry) | 发送异常、事务、日志和指标 | Sentry 异常上报 |
-| [`serializer`](utilities.md#serializer) | 编码和解码数据 | 集合与常用工具 |
+| [`serializer`](utilities.md#serializer) | JSON 编解码的兼容入口 | 集合与常用工具 |
 | [`session`](http.md#session) | 管理会话和 Cookie | HTTP 服务与校验 |
 | [`skills`](application.md#skills) | 读取内嵌的技能文件 | 应用与生命周期 |
 | [`snowflake`](utilities.md#snowflake) | 生成分布式 ID | 集合与常用工具 |
@@ -139,7 +146,8 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`translation`](utilities.md#translation) | 加载多语言词典和选择数量表达 | 集合与常用工具 |
 | [`validation`](http.md#validation) | 配置字段规则和读取校验错误 | HTTP 服务与校验 |
 | [`view`](contracts.md#view) | 编译并渲染 HTML 模板 | 资源、模板与接口描述 |
-| [`viewengine`](contracts.md#viewengine) | 转换 Blade 模板子集 | 资源、模板与接口描述 |
+| [`view/blade`](contracts.md#viewblade) | 转换 Blade 模板子集 | 资源、模板与接口描述 |
+| [`viewengine`](contracts.md#viewengine) | Blade 模板的兼容入口 | 资源、模板与接口描述 |
 | [`watcher`](application.md#watcher) | 监听文件变化并重启开发服务 | 应用与生命周期 |
 | [`weaving`](aop.md#weaving) | 生成和核对方法包装文件 | 切面与代码生成 |
 | [`web`](http.md#web) | 注册路由、绑定输入、鉴权、上传与响应 | HTTP 服务与校验 |

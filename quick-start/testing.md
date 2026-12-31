@@ -81,7 +81,7 @@ go test -race -count=1 ./...
 
 同样是 422，断言取决于拒绝请求的位置。上例由业务方法拒绝空白输入，没有字段规则码，用 `AssertStatus` 即可。若配置了 [JSON 异常处理](../web/request.md)，且响应含字段规则码，可用 `hftest.AssertFieldError(t, rec, "title", "required")` 同时核对状态码、字段和规则。
 
-`hftest.DecodeJSON[T](rec)` 可以反复读取响应。解码到结构体时需要覆盖全部字段，只关心部分字段时可以解码到 map。
+`hftest.DecodeJSON[T](rec)` 可以反复读取响应。它遵循 [`codec/json` 的解码规则](../api/go/utilities.md#codecjson)。解码到结构体时需要覆盖全部字段，只关心部分字段时可以解码到 map。
 
 检查数据库记录数时，用 `hftest.AssertCount(t, db, repo, query, 1)` 调用 [Repository.Count](../data/database.md)。查未提交数据要传入同一事务，查已提交结果用隔离库的写连接。显式指定租户和软删除条件。查询失败会使测试失败，测试包不会替换服务或自动回滚数据库。
 

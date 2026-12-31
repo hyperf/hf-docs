@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`resource`](#resource) · [`view`](#view) · [`viewengine`](#viewengine) · [`openapi`](#openapi) · [`swagger`](#swagger) · [`graphql`](#graphql) · [`httpclient`](#httpclient)
+[`resource`](#resource) · [`view`](#view) · [`view/blade`](#viewblade) · [`viewengine`](#viewengine) · [`openapi`](#openapi) · [`swagger`](#swagger) · [`graphql`](#graphql) · [`httpclient`](#httpclient)
 
 ## resource
 
@@ -57,11 +57,23 @@ type Renderer struct
     func (*Renderer).Render(name string, data any) (string, error)
 ~~~
 
+## view/blade
+
+`github.com/hyperf/hf/view/blade` · [源码](https://github.com/hyperf/hf/tree/main/view/blade)
+
+用 `blade.New(files)` 将可信 Blade 模板转换为 [`*view.Renderer`](#view)。支持简单变量输出、布尔条件和具名包含。例如 `@include('part.user')` 引用模板集合中的 `part.user`，其中的 `{{ $name }}` 读取数据中的 `name` 键。小写键可用 map 传入。渲染时仍按 HTML 上下文转义。
+
+转换器不执行 PHP。原始输出 `{!! $raw !!}` 等不支持的语法会让 `New` 返回错误，需要手工迁移。上线前用实际入口模板试渲染，检查是否遗漏子模板。
+
+~~~text
+func New(files map[string]string) (*view.Renderer, error)
+~~~
+
 ## viewengine
 
 `github.com/hyperf/hf/viewengine` · [源码](https://github.com/hyperf/hf/tree/main/viewengine)
 
-`Blade` 把受支持的 Blade 语法转换成 [view](#view) 模板。可使用简单变量输出、布尔条件和具名包含。例如 `{{ $name }}` 对应数据中的 `name` 键，小写键可用 map 传入。模板必须来自可信代码。遇到无法转换的表达式需手工迁移，渲染时不会运行 PHP。
+旧调用 `viewengine.Blade(files)` 仍可用。切换到 [`blade.New(files)`](#viewblade) 后，模板集合、返回的渲染器类型及错误处理方式保持不变。
 
 ~~~text
 func Blade(files map[string]string) (*view.Renderer, error)
