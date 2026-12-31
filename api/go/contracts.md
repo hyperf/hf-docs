@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`resource`](#resource) · [`view`](#view) · [`viewengine`](#viewengine) · [`swagger`](#swagger) · [`graphql`](#graphql) · [`httpclient`](#httpclient)
+[`resource`](#resource) · [`view`](#view) · [`viewengine`](#viewengine) · [`openapi`](#openapi) · [`swagger`](#swagger) · [`graphql`](#graphql) · [`httpclient`](#httpclient)
 
 ## resource
 
@@ -67,13 +67,29 @@ type Renderer struct
 func Blade(files map[string]string) (*view.Renderer, error)
 ~~~
 
+## openapi
+
+`github.com/hyperf/hf/openapi` · [源码](https://github.com/hyperf/hf/tree/main/openapi)
+
+用 `openapi.Generate(service, version, ops...)` 从操作清单生成 OpenAPI 3.0.3 JSON。服务名和版本不能留空。生成器只校验和输出 `Service` 与服务名完全匹配的操作，没有匹配项时返回错误。发布前要[核对路由和 OpenAPI 文档](../../web/routing.md#核对路由和-openapi-文档)。
+
+当前主线的所有随附运行时都包含此包。三个类型都是 [`swagger`](#swagger) 中同名类型的别名，可将已有的 `[]swagger.Operation` 直接展开传给 `openapi.Generate`。字段和校验规则见下节。
+
+~~~text
+func Generate(service string, version string, ops ...Operation) ([]byte, error)
+
+type Operation = swagger.Operation
+type Response = swagger.Response
+type Schema = swagger.Schema
+~~~
+
 ## swagger
 
 `github.com/hyperf/hf/swagger` · [源码](https://github.com/hyperf/hf/tree/main/swagger)
 
-`Generate` 按 `Operation.Service` 选择操作，返回 OpenAPI 3.0.3 JSON。调用方显式提供服务名、版本和操作清单。路由变更后需同步检查方法和路径，生成器不会自动扫描应用。
+已有代码可继续使用 `swagger.Generate`。它与 [`openapi.Generate`](#openapi) 使用同一套校验规则。调用方显式提供服务名、版本和操作清单，生成器不会自动扫描应用。
 
-每项操作需要唯一的 `ID`、带前导斜杠的路径和至少一个带说明的响应。路径参数独占一段且不能重名。`/orders/{id}` 与 `/orders/{number}` 形状相同，不能当作两条不同路径。HEAD、1xx、204 和 304 响应不能声明 JSON 正文。
+同一服务内，每项操作需要唯一的非空 `ID`、带前导斜杠的路径和至少一个响应。方法与路径的组合不能重复。路径参数独占一段且不能重名。`/orders/{id}` 与 `/orders/{number}` 形状相同，不能当作两条不同路径。每个响应都要有非空说明，状态码范围为 100 至 599。HEAD、1xx、204 和 304 响应不能声明 JSON 正文。
 
 `Schema{}` 表示不限制 JSON 值。数组须指定 `Items`，对象的 `Required` 只能引用已声明的属性，属性名不能在必填列表内重复。参见[核对路由和 OpenAPI 文档](../../web/routing.md#核对路由和-openapi-文档)。
 

@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`components/database`](#componentsdatabase) · [`database`](#database) · [`data/transaction`](#datatransaction) · [`data`](#data) · [`poolguard`](#poolguard)
+[`components/database`](#componentsdatabase) · [`database`](#database) · [`data/transaction`](#datatransaction) · [`data`](#data) · [`poolguard/mysqlsession`](#poolguardmysqlsession) · [`poolguard`](#poolguard)
 
 ## components/database
 
@@ -329,13 +329,29 @@ type Record struct
 type Writer interface{ExecContext(context.Context, string, ...any) (database/sql.Result, error)}
 ~~~
 
+## poolguard/mysqlsession
+
+`github.com/hyperf/hf/poolguard/mysqlsession` · [源码](https://github.com/hyperf/hf/tree/main/poolguard/mysqlsession)
+
+要在同一个 MySQL 连接上按租户执行多条语句，调用 `mysqlsession.WithTenant(ctx, db, tenant, fn)`，传入应用管理的连接池、非空租户名和回调。当前主线的所有随附运行时都包含此包。导入它不会注册 MySQL 驱动，应用需自行选用并注册驱动。
+
+`WithTenant` 借出一个连接，设置 `@tenant` 后调用 `fn`。只用回调收到的 `mysqlsession.Session` 执行这些语句，返回前关闭所有结果集，不要留存会话。直接通过 `db` 查询可能用到另一个连接。`@tenant` 只是一项会话变量，访问控制和 SQL 租户条件由应用负责。不要在回调中更改其他会话状态或自行控制事务。
+
+回调成功后，框架检查上下文，再用独立的 2 秒超时清空 `@tenant`，成功后归还连接。设置或清理失败、回调返回错误或发生 panic、检查到上下文取消时，框架会尝试丢弃连接。panic 继续向上传播。已经完成的写入可能仍然生效，重试前先核对业务结果。
+
+~~~text
+func WithTenant(ctx context.Context, db *database/sql.DB, tenant string, fn func(Session) error) (err error)
+
+type Session interface{ExecContext(context.Context, string, ...any) (database/sql.Result, error); QueryContext(context.Context, string, ...any) (*database/sql.Rows, error); QueryRowContext(context.Context, string, ...any) *database/sql.Row}
+~~~
+
 ## poolguard
 
 `github.com/hyperf/hf/poolguard` · [源码](https://github.com/hyperf/hf/tree/main/poolguard)
 
-`WithTenant` 从 MySQL 连接池借用一个连接，设置会话变量 `@tenant`，在回调完成后清空变量再归还连接。仅在回调内使用传入的 `Session` 执行查询并关闭结果集。设置或清理失败、回调出错或 panic、检查到上下文取消时，框架会尝试丢弃连接。已完成的写入可能仍然生效。
+完整模块保留 `poolguard.WithTenant` 和连接池诊断工具 `Probe`。导入此包会注册 MySQL 驱动。随附运行时只包含子包 [`poolguard/mysqlsession`](#poolguardmysqlsession)。
 
-该函数只管理 `@tenant`，访问控制和 SQL 租户条件由应用负责。不要在回调中切换其他会话状态或自行控制事务。
+两个包的 `WithTenant` 使用相同的 `@tenant` 设置和清理流程。`poolguard.Session` 和 `mysqlsession.Session` 的方法相同，但它们是两个独立定义的接口。迁移时要把回调签名一并改成 `func(mysqlsession.Session) error`。如果原先靠导入 `poolguard` 注册驱动，还要补上驱动注册。
 
 `Probe` 用于复现连接复用和取消问题，必须提供带截止时间的上下文。仅接受本地隔离测试库 `m3test`，用户为 `m3`，TCP 地址为 `127.0.0.1:13306` 或 `127.0.0.1:14000`。检查会创建并清理测试表。出错时通过 `Report.Cases` 和 `Passed` 查看中断位置，全部检查及清理结束后再核对 `OK` 和返回错误。
 

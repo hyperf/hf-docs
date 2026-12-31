@@ -81,6 +81,27 @@
 
 生成器创建的业务源码可以直接编辑。`hf make` 会更新装配。手动改动声明后，运行 `hf generate .` 刷新 `wired/zz_hyperf.gen.go` 和 `wired/manifest.json`。如需单独刷新一个包的 `zz_hyperf_weave.gen.go`，可运行 `hf weave ./modules/orders`，将路径替换为实际使用切面的包。
 
+### 单独指定生成包名
+
+如果 `hf make` 报 `modules/command_order_show` 已存在，先检查那里定义了哪条命令。`order show` 和 `order_show` 是两个业务名称，默认会生成相同的目录。在新的最小应用根目录，先运行 `hf help make command`，确认工具支持 `--pkg`，然后执行下面的命令。
+
+~~~sh
+hf make command "order show"
+hf make command --pkg orderquery order_show
+hf run order show hello
+hf run order_show hello
+~~~
+
+两次调用分别输出 `order show: hello` 和 `order_show: hello`。第二个入口写入 `modules/orderquery/entry.go`，文件声明 `package orderquery`。如果已有 `order_show`，可反过来用 `hf make command --pkg showorder "order show"`。换包名仍然不能重复注册相同的命令或路由。
+
+`--pkg PACKAGE` 放在业务名称之前，末尾的 `DIR` 仍是应用目录。包名以小写英文字母开头，后续可用小写字母、数字、下划线，最多 63 个字符。优先选择简短的领域名，不能使用路径、Go 关键字、`main`、`init`、`internal`、`vendor`、`testdata` 或平台保留的设备名。现有目录不会被覆盖。省略选项时沿用原生成规则。
+
+生成模块、服务、组件、API、RPC、任务、消费者、命令、中间件、监听器、请求或切面都可以用这个选项。`model` 和 `migration` 仍使用各自的固定目录。
+
+- `hf make service --pkg billingapi billing` 使用 `modules/billingapi`，路由仍是 `POST /services/billing`，配置仍在 `services.billing` 下。`hfjobs`、`hfrpc` 是按需创建的共享模块。
+- `hf make request --patch --pkg productpatch product` 生成的 `Bind` 位于 `modules/productpatch`。手写处理器需要导入实际包路径，使用 `productpatch.Bind`。
+- `hf make aspect` 生成带 `//hyperf:weave` 的方法示例。对已有函数添加编译期绑定请看 [`hf aop gen`](#编译期切面的文件操作)。
+
 ## 编译期切面的文件操作
 
 以[迁移后的 Reader](../core/aop-migration.md) 为例，第一条命令预览将要生成的文件，去掉 `--dry-run` 才会创建切面源码。后三条命令分别用于写入、检查和删除注释快照，按需选择。
@@ -100,7 +121,7 @@ hf aop clean ./modules/catalog
 
 在任意目录执行 `hf list`、`hf help`、`hf -h` 或 `hf --help` 查看开发工具的命令和用法。以上命令都可加 `--json` 读取工具清单。JSON 对象中的 `commands` 按名称排序，包含 `name`、`usage`。同一命令的多种用法在一个字符串内分行显示。
 
-使用 `hf help make` 或 `hf make -h` 查看这一组生成器，再用 `hf help make api` 或 `hf make api --help` 查看 `hf make api NAME [DIR]` 的用法。执行 `hf build -h` 会显示构建选项。查看帮助不会执行构建或生成代码。`hf run --help` 会把帮助请求交给应用，查询工具的运行命令请用 `hf help run`。
+使用 `hf help make` 或 `hf make -h` 查看这一组生成器，再用 `hf help make api` 或 `hf make api --help` 查看 `hf make api [--pkg PACKAGE] NAME [DIR]` 的用法。执行 `hf build -h` 会显示构建选项。查看帮助不会执行构建或生成代码。`hf run --help` 会把帮助请求交给应用，查询工具的运行命令请用 `hf help run`。
 
 查询本机工具版本可用 `hf version` 或 `hf --version`。加 `--json` 时返回 `application`、`version`、`go_version` 和 `platform`。查看部署包版本请用 [`./dist/app --version`](#部署环境的只读查询)。
 
