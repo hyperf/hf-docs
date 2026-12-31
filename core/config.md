@@ -169,4 +169,4 @@ HF_CFG__COMPONENTS__MAILER__LIMIT=5 go run . mailer info
 
 这些时限作用于监听器上的所有路由。流式响应宜放在独立的监听器上，显式关闭写入时限，并为每个流管理取消和空闲期限。网络超时无法强行停止仍在计算的处理器，也无法判断写操作是否已提交。
 
-受管服务由 `kernel` 将上述配置传给 [`httpserver.ServeWithTimeouts`](../api/go/application.md#httpserver)。自建服务使用同一函数时，需显式传入 `httpserver.HTTPTimeouts`，各字段为零表示关闭对应时限。直接使用 `httpserver.Serve` 只设置 5 秒请求头时限。旧项目仍可使用 `application.Serve` 和 `application.ServeWithTimeouts`。
+受管服务由 `kernel` 将上述配置传给 [`httpserver.ServeWithTimeouts`](../api/go/application.md#httpserver)。自建服务使用同一函数时，需显式传入 `httpserver.HTTPTimeouts`，各字段为零表示关闭对应时限。直接使用 `httpserver.Serve` 只设置 5 秒请求头时限。

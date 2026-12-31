@@ -8,7 +8,7 @@
 
 本文用 [`queue/redisjob`](../api/go/queue.md#queueredisjob) 管理任务状态。它把任务正文、租约、重试计划和死信保存在 Redis。票据由独立的投递驱动传递，下面的示例用 [`queue/redisstream`](../api/go/brokers.md#queueredisstream) 读写 Redis Streams。
 
-随附运行时的队列模板直接导入 `github.com/hyperf/hf/queue/redisjob`。指定 `--require` 时，为兼容较早版本，模板用 `redisjob "github.com/hyperf/hf/queue/reliable"`，两种模板都写 `redisjob.New`。已有项目可以继续使用 `reliable.Config` 和 `reliable.New`。只切换导入时保留原有任务前缀、投递目标和消费命令。
+队列模板直接导入 `github.com/hyperf/hf/queue/redisjob`。使用 `--require` 时，指定的框架版本必须包含这个包。已有项目[更新包路径](../api/go/README.md#迁移已更名的包)时，请保留原 Redis 实例、任务前缀和投递目标。仅为更改包名无需重放任务。
 
 ## 选择对应的消费者
 

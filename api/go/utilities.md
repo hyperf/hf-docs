@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`collection`](#collection) · [`stringable`](#stringable) · [`carbon`](#carbon) · [`translation`](#translation) · [`constants`](#constants) · [`codec/json`](#codecjson) · [`serializer`](#serializer) · [`snowflake`](#snowflake) · [`rpn`](#rpn)
+[`collection`](#collection) · [`stringable`](#stringable) · [`carbon`](#carbon) · [`translation`](#translation) · [`constants`](#constants) · [`codec/json`](#codecjson) · [`snowflake`](#snowflake) · [`rpn`](#rpn)
 
 ## collection
 
@@ -105,17 +105,6 @@ type Registry[T comparable] struct
 包名为 `json`。用 `json.Encode(value)` 得到 JSON 字节串，编码规则与标准库 `encoding/json` 的 `Marshal` 相同。用 `json.Decode[T](data)` 读取一个完整的 JSON 值。输入含非法 UTF-8、对象中有目标结构体不认识的字段，或值后还有非空白内容时，解码会失败。失败时返回 `T` 的零值和错误。字段名匹配和重复键处理沿用标准库规则。
 
 解码到 `any` 时，数字保留为标准库的 `json.Number`。同一文件需要两个包时，保留标准库的 `json` 名称，给 HF 包取别名 `hfjson`，见[缓存商品编号的示例](../../data/cache.md#缓存-json-时保留大整数)。要区分 `null` 和数字 `0`，用 `hfjson.Decode[*int]`，前者得到空指针，后者得到指向零值的指针。
-
-~~~text
-func Decode[T any](data []byte) (T, error)
-func Encode(value any) ([]byte, error)
-~~~
-
-## serializer
-
-`github.com/hyperf/hf/serializer` · [源码](https://github.com/hyperf/hf/tree/main/serializer)
-
-当前主线将 `serializer.Encode` 和 `serializer.Decode[T]` 转发给 [`codec/json`](#codecjson)，返回值和错误处理保持不变。迁移前，在应用目录运行 `go doc github.com/hyperf/hf/codec/json`。能查到两个函数时，即可逐个文件替换导入路径和调用处的包名。若应用使用的框架版本或随附运行时尚未包含新包，可继续使用原路径。
 
 ~~~text
 func Decode[T any](data []byte) (T, error)

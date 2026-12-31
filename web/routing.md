@@ -134,7 +134,7 @@ func Featured(_ *http.Request, rt *web.Router) (web.Response, error) {
 
 按[组件示例](../quick-start/testing.md#运行组件示例)创建独立应用。在 [`modules/contract/contract.go`](https://github.com/hyperf/hf/blob/main/.github/checks/application/testdata/explicit/modules/contract/contract.go) 中，`//hyperf:route` 注册商品预览接口，`Operation()` 单独描述请求与响应。修改路由后要同步更新操作描述，生成器不会扫描路由表。
 
-使用当前主线时，导入 [`github.com/hyperf/hf/openapi`](../api/go/contracts.md#openapi)，调用 `openapi.Generate("catalog", "1.0.0", Operation())`。生成器只输出属于 `catalog` 的操作。示例仍使用 [`swagger`](../api/go/contracts.md#swagger)，两包的类型相同。可以先只把 `swagger.Generate` 换成 `openapi.Generate`，保留 `Operation()` 的返回类型和原来的字段定义。
+导入 [`github.com/hyperf/hf/openapi`](../api/go/contracts.md#openapi)，让 `Operation()` 返回 `openapi.Operation`。调用 `openapi.Generate("catalog", "1.0.0", Operation())` 时，生成器只输出属于 `catalog` 的操作。
 
 | OpenAPI 字段 | Go 中的写法 | 生成结果 |
 | --- | --- | --- |

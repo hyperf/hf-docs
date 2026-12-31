@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`components/redis`](#componentsredis) · [`cache`](#cache) · [`modelcache`](#modelcache) · [`counter`](#counter) · [`memory`](#memory) · [`filesystem`](#filesystem)
+[`components/redis`](#componentsredis) · [`cache`](#cache) · [`modelcache`](#modelcache) · [`counter`](#counter) · [`filesystem`](#filesystem)
 
 ## components/redis
 
@@ -136,23 +136,9 @@ type Model[T any, K comparable] struct
 
 `github.com/hyperf/hf/counter` · [源码](https://github.com/hyperf/hf/tree/main/counter)
 
-在一个进程内计数，直接使用 `var hits counter.Local`，把 `&hits` 传给需要 `counter.Counter` 的函数。首次使用后不要复制 `Local`。需要多个实例共用计数时，改用 `counter.NewShared(client, key)`。三个类型都是 [`memory`](#memory) 中同名类型的别名，已有的 `*memory.Local` 和 `*memory.Shared` 可直接传入。
+在一个进程内计数，声明 `var hits counter.Local`，把 `&hits` 传给需要 `counter.Counter` 的函数。零值即可使用。多个 goroutine 可以共享同一指针，首次使用后不要复制 `Local`。`Add` 返回累加后的值，`Load` 读取当前值。调用前上下文已经取消时，两个方法都会返回相应错误。
 
-固定到当前主线提交的完整模块包含这两个包。随附运行时只在启用 Redis 时包含它们，即选择 `--preset service` 或用 `--with` 加入 `redis`、`cache`、`queue`、`schedule` 中的任一组件。使用 `Local` 无需连接 Redis。
-
-~~~text
-func NewShared(client github.com/redis/go-redis/v9.Cmdable, key string) (*Shared, error)
-
-type Counter = memory.Counter
-type Local = memory.Local
-type Shared = memory.Shared
-~~~
-
-## memory
-
-`github.com/hyperf/hf/memory` · [源码](https://github.com/hyperf/hf/tree/main/memory)
-
-已有代码可继续使用 `memory`，也可逐个调用点切换到 [`counter`](#counter)。`Counter.Add` 返回累加后的值，`Load` 读取当前值。零值 `Local` 可用，用指针在 goroutine 间共享。调用 `Local.Add` 或 `Local.Load` 前上下文已经取消时，方法返回相应错误。
+随附运行时只在启用 Redis 时包含此包，即选择 `--preset service` 或用 `--with` 加入 `redis`、`cache`、`queue`、`schedule` 中的任一组件。使用 `Local` 无需连接 Redis。
 
 多个实例要统计同一项指标时，调用 `NewShared(client, key)`，传入由应用管理的 Redis 客户端和非空键。键不存在时 `Load` 返回 `0, nil`，`Add` 通过 `INCRBY` 原子更新，不主动设置过期时间。若写入后连接中断，服务器可能已计数，直接重试会有重复累加的风险。
 

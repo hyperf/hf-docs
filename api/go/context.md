@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`invocation`](#invocation) · [`contextx`](#contextx) · [`event`](#event) · [`dag`](#dag) · [`pipeline`](#pipeline) · [`macro`](#macro) · [`macroable`](#macroable)
+[`invocation`](#invocation) · [`contextx`](#contextx) · [`event`](#event) · [`dag`](#dag) · [`pipeline`](#pipeline) · [`macro`](#macro)
 
 ## invocation
 
@@ -148,18 +148,6 @@ type Pipeline[T any] struct
 用 `macro.Registry[T, A, R]` 为当前应用按名称注册扩展函数，零值即可使用。`Call(name, receiver, arg)` 将类型为 `T` 的接收者和类型为 `A` 的参数交给函数，返回 `R` 和错误。可用 `Has` 查询名称，调用缺失的扩展时用 `errors.Is(err, macro.ErrMissing)` 判断。`Register` 拒绝空白名称和空函数。再次注册同名函数会替换原实现，已经取到旧函数的调用仍执行旧实现。
 
 注册表按实例隔离。需要让多个处理器使用同一组扩展时，传递同一注册表的指针。不要复制已使用的注册表。
-
-~~~text
-var ErrMissing error
-
-type Registry[T, A, R any] = macroable.Registry[T, A, R]
-~~~
-
-## macroable
-
-`github.com/hyperf/hf/macroable` · [源码](https://github.com/hyperf/hf/tree/main/macroable)
-
-旧项目可以继续使用 `macroable.Registry`。[`macro.Registry`](#macro) 是它的泛型别名，使用同一组类型参数时，两个入口的指针可以直接互传，无需重新注册函数。`macro.ErrMissing` 与 `macroable.ErrMissing` 对应同一个错误值。
 
 ~~~text
 var ErrMissing error

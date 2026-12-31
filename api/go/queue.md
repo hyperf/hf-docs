@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`queue`](#queue) · [`queue/redisjob`](#queueredisjob) · [`queue/reliable`](#queuereliable) · [`queue/outbox`](#queueoutbox) · [`async`](#async)
+[`queue`](#queue) · [`queue/redisjob`](#queueredisjob) · [`queue/outbox`](#queueoutbox) · [`async`](#async)
 
 ## queue
 
@@ -100,26 +100,6 @@ type Worker struct
 `Attempts` 是总执行次数，范围为 1 至 10000。`cfg.WithHyperfRetries(2)` 返回新配置，允许首次加两次重试，未给延时列表时每次等 10 秒。`RetryDelays` 覆盖固定的 `Backoff`，用完后重复最后一项。首次入队时保存重试策略。`RetryAfter` 只可延长暂时失败的等待时间，无法绕过永久失败或次数限制。
 
 `Replay` 先读取当前死信代次。人工审核时应保存 `Lookup` 返回的 `Message.Generation`，将它传给 `ReplayAt` 或带延时的 `ReplayAfter`。仅匹配的死信可递增代次并重置次数，过期请求返回 `ErrConflict`。参见[重试和死信重放](../../services/queue.md#重试和死信重放)。
-
-~~~text
-var ErrConflict error
-var ErrLeaseLost error
-var ErrNotFound error
-
-func New(cfg Config) (*Queue, error)
-func RetryAfter(err error, delay time.Duration) error
-
-type Config = queue/reliable.Config
-type Queue = queue/reliable.Queue
-type Record = queue/reliable.Record
-type Stats = queue/reliable.Stats
-~~~
-
-## queue/reliable
-
-`github.com/hyperf/hf/queue/reliable` · [源码](https://github.com/hyperf/hf/tree/main/queue/reliable)
-
-旧项目和固定到旧版依赖的模板可以继续使用 `queue/reliable`。[`queue/redisjob`](#queueredisjob) 中的四个类型均为原类型的别名，`*reliable.Queue` 可直接传给接收 `*redisjob.Queue` 的函数。两个入口共用相同的错误值。仅切换导入路径和调用名称时，保留 Redis 实例、前缀及投递目标，无需迁移任务或重放已有消息。
 
 ### 投递和重放
 

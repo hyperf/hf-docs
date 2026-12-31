@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`hf`](#hf) · [`kernel`](#kernel) · [`httpserver`](#httpserver) · [`application`](#application) · [`process`](#process) · [`watcher`](#watcher) · [`skills`](#skills)
+[`hf`](#hf) · [`kernel`](#kernel) · [`httpserver`](#httpserver) · [`process`](#process) · [`watcher`](#watcher) · [`skills`](#skills)
 
 ## hf
 
@@ -84,21 +84,9 @@ type Lifecycle struct
 
 自己管理监听地址时，调用 `httpserver.Serve`，传入已创建的 `net.Listener`、处理器和正数停机宽限期 `grace`。服务接管监听器。即使启动参数校验失败，也会关闭已传入的监听器，调用可选的 `closeApp` 并合并错误。不要再用 `defer` 重复释放这些资源。
 
-主线 CLI 随附的运行时都包含此包。`kernel` 启动 HTTP 服务时调用 `httpserver.ServeWithTimeouts` 并传入[配置中的时限](../../core/config.md#设置受管-http-时限)，由内核负责应用清理。已有的 `application.HTTPTimeouts` 可直接传给 `httpserver.ServeWithTimeouts`。处理器实现的 `application.Drainer` 也会生效。时限和停机顺序见 [`application`](#application)。
+主线 CLI 随附的运行时都包含此包。`kernel` 启动 HTTP 服务时调用 `httpserver.ServeWithTimeouts` 并传入[配置中的时限](../../core/config.md#设置受管-http-时限)，由内核负责应用清理。
 
-~~~text
-func Serve(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration) error
-func ServeWithTimeouts(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration, timeouts HTTPTimeouts) error
-
-type Drainer = application.Drainer
-type HTTPTimeouts = application.HTTPTimeouts
-~~~
-
-## application
-
-`github.com/hyperf/hf/application` · [源码](https://github.com/hyperf/hf/tree/main/application)
-
-已有代码可继续使用 `application`，监听器和依赖的释放顺序与 [`httpserver`](#httpserver) 相同。`Serve` 只设 5 秒请求头时限。`ServeWithTimeouts` 还可设置读取、写入和保活等待时限，负值会导致启动失败，零值关闭对应时限。读取包括请求头，写入从读完请求头开始计时。直接使用这两个函数时，不会自动套用[内核的默认时限](../../core/config.md#设置受管-http-时限)。
+`Serve` 只设 5 秒请求头时限。`ServeWithTimeouts` 还可设置读取、写入和保活等待时限，负值会导致启动失败，零值关闭对应时限。读取包括请求头，写入从读完请求头开始计时。直接使用这两个函数时，不会自动套用[内核的默认时限](../../core/config.md#设置受管-http-时限)。
 
 取消上下文时先停止接收新请求。若处理器实现 `Drainer`，其 `Drain` 与 HTTP 停机并行，共享同一宽限期，用于清理 WebSocket 等已升级的连接。宽限期耗尽后，服务会关闭仍在处理请求的 HTTP 连接并取消请求上下文。`Serve` 仍要等同步处理器和 `Drain` 返回才会释放依赖，因此回调必须响应取消。
 

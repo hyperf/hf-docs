@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`rpc`](#rpc) · [`rpc/wire`](#rpcwire) · [`protocol`](#protocol) · [`grpc`](#grpc)
+[`rpc`](#rpc) · [`rpc/wire`](#rpcwire) · [`grpc`](#grpc)
 
 ## rpc
 
@@ -140,27 +140,6 @@ type HTTPError int
 `wire.NewMux(conn, limit)` 需要非空连接和正数并发上限。成功后由 `Mux` 接管连接，创建失败时仍由调用方关闭连接。`Call` 用不同通道并发等待响应，迟到的结果不会交给后续调用。`Ping` 独占通道 0，期望收到 `pong`。达到并发上限或已有心跳在等待时，再申请相应通道会得到 `ErrBusy`。
 
 连接读写失败时，所有在途请求都会失败。调用方负责重新建连和判断能否重发。`Close` 关闭底层连接，可重复调用。参见[从 Go 调用 PHP 服务](../../services/rpc.md#go-调用-php-hyperf-服务)。
-
-~~~text
-const MaxFrame untyped int = 2097152
-
-var ErrBusy error
-var ErrFrame error
-
-func NewMux(conn net.Conn, limit int) (*Mux, error)
-func Read(r io.Reader) ([]byte, error)
-func ReadPacket(r io.Reader) (uint32, []byte, error)
-func Write(w io.Writer, b []byte) error
-func WritePacket(w io.Writer, id uint32, body []byte) error
-
-type Mux = protocol.Mux
-~~~
-
-## protocol
-
-`github.com/hyperf/hf/protocol` · [源码](https://github.com/hyperf/hf/tree/main/protocol)
-
-旧调用可继续使用。新代码使用 [`rpc/wire`](#rpcwire)，例如将 `protocol.NewMux` 改为 `wire.NewMux`。`wire.Mux` 是 `protocol.Mux` 的类型别名，已有 `*protocol.Mux` 可以直接传给接收 `*wire.Mux` 的函数。两个包沿用同一帧格式和相同的 `ErrBusy`、`ErrFrame` 错误值。
 
 ~~~text
 const MaxFrame untyped int = 2097152

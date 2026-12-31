@@ -470,7 +470,7 @@ server, err := rpc.NewMultiplexServerWithOptions(2*time.Second, rpc.MultiplexOpt
 
 PHP 端启用 `hyperf/rpc-multiplex` 的 `multiplex.default` 协议，将 TCP 监听器的接收回调交给 `Hyperf\RpcMultiplex\TcpServer::onReceive`，分帧采用 `Hyperf\RpcMultiplex\Constant::DEFAULT_SETTINGS`。服务注册名为 `ExampleService`，方法 `echo(string $message): string` 原样返回参数，并保留请求上下文中的 `trace`。先核对实际注册路径为 `/example/echo`。
 
-示例使用当前主线的 [`rpc/wire`](../api/go/rpc.md#rpcwire)。若应用固定在只提供 `protocol` 的版本，可保留 `github.com/hyperf/hf/protocol` 导入并调用 `protocol.NewMux`。
+用 [`wire.NewMux`](../api/go/rpc.md#rpcwire) 在同一条 TCP 连接上复用多个请求。创建成功后由 `Mux` 接管连接，调用结束时关闭 `Mux`。
 
 在 HF 应用中将以下代码保存为 `cmd/mux-call/main.go`。运行 `go run ./cmd/mux-call 127.0.0.1:19505`，地址换成 PHP 服务的监听地址。程序先检查心跳，再发起一次调用，预期输出 `你好 demo-1`。也可先启动[上面的 Go 回显示例](#php-hyperf-调用-go-服务)检查调用代码。
 
