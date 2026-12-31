@@ -70,14 +70,14 @@ HF 是一个 Go 应用框架。同一个业务方法可以处理 HTTP 请求，�
 | --- | --- |
 | [应用与生命周期](api/go/application.md) | 创建项目、装配应用、启动服务和安排停机。 |
 | [配置与容器](api/go/configuration.md) | 区分配置加载、动态更新和依赖的有效期。 |
-| [上下文、事件与并行任务](api/go/context.md) | 传递请求状态、调度有关联的任务、组合处理步骤。 |
+| [上下文、事件与并行任务](api/go/context.md) | 传递请求状态、调度有关联的任务、组合处理步骤，或用 [`macro`](api/go/context.md#macro) 注册扩展函数。 |
 | [切面与代码生成](api/go/aop.md) | 选择显式调用链、编译期绑定或生成包装方法。 |
 | [HTTP 服务与校验](api/go/http.md) | 组装路由、处理请求和验证输入。 |
 | [资源、模板与接口描述](api/go/contracts.md) | 控制输出字段、渲染页面、用 [`view/blade`](api/go/contracts.md#viewblade) 转换 Blade 模板、描述和调用 HTTP 接口。 |
 | [数据库与事务](api/go/database.md) | 配置连接池、按主键查询、控制写入条件与事务结果。 |
 | [ORM 与索引](api/go/orm.md) | 加载关联、跟踪写入结果和同步索引。 |
 | [缓存与存储](api/go/cache.md) | 选择 Redis 客户端、维护缓存一致性和管理存储资源。 |
-| [队列与可靠投递](api/go/queue.md) | 识别投递结果、处理失败、重放任务和核对事务回执。 |
+| [队列与可靠投递](api/go/queue.md) | 识别投递结果、用 [`queue/redisjob`](api/go/queue.md#queueredisjob) 管理任务状态和重放，核对事务回执。 |
 | [消息代理](api/go/brokers.md) | 根据确认、重试和接管语义选择消息驱动。 |
 | [RPC 与传输协议](api/go/rpc.md) | 实现跨服务调用、用 [`rpc/wire`](api/go/rpc.md#rpcwire) 读写帧和管理多路复用连接。 |
 | [服务发现与治理](api/go/discovery.md) | 选择可用节点并控制故障影响范围。 |

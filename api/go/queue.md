@@ -2,7 +2,7 @@
 
 [API 索引](README.md) · [开发手册](../../README.md)
 
-[`queue`](#queue) · [`queue/reliable`](#queuereliable) · [`queue/outbox`](#queueoutbox) · [`async`](#async)
+[`queue`](#queue) · [`queue/redisjob`](#queueredisjob) · [`queue/reliable`](#queuereliable) · [`queue/outbox`](#queueoutbox) · [`async`](#async)
 
 ## queue
 
@@ -81,11 +81,13 @@ type Worker struct
     func (*Worker).Run(ctx context.Context, d Driver) error
 ~~~
 
-## queue/reliable
+## queue/redisjob
 
-`github.com/hyperf/hf/queue/reliable` · [源码](https://github.com/hyperf/hf/tree/main/queue/reliable)
+`github.com/hyperf/hf/queue/redisjob` · [源码](https://github.com/hyperf/hf/tree/main/queue/redisjob)
 
-需要跨进程恢复延迟任务时，`New` 用 Redis 保存任务正文和执行状态，消息代理只传递票据。为每个逻辑订阅者分配专用前缀和投递目标。纯生产者可同时省略 `Driver` 和 `Handler`。时间配置用整毫秒，满足 `0 < Timeout < Lease <= Retention`。超时需处理器配合，租约失效后提交结果会得到 `ErrLeaseLost`。
+需要在进程重启后继续执行延迟任务时，用 `redisjob.New(cfg)` 创建队列。`Config.Redis` 指定保存任务正文和执行状态的 Redis 客户端。`Config.Driver` 指定传递票据的驱动，可单独选择 [Redis Streams](brokers.md#queueredisstream) 或其他支持的驱动。为每个逻辑订阅者分配专用前缀和投递目标。
+
+只登记任务的生产者可同时省略 `Driver` 和 `Handler`。负责投递和消费的进程需要同时配置两者。队列借用客户端和驱动，关闭资源由调用方负责。时间配置用整毫秒，满足 `0 < Timeout < Lease <= Retention`。超时需处理器配合，租约失效后提交结果会得到 `ErrLeaseLost`。
 
 | 操作 | 返回值与边界 |
 | --- | --- |
@@ -98,6 +100,26 @@ type Worker struct
 `Attempts` 是总执行次数，范围为 1 至 10000。`cfg.WithHyperfRetries(2)` 返回新配置，允许首次加两次重试，未给延时列表时每次等 10 秒。`RetryDelays` 覆盖固定的 `Backoff`，用完后重复最后一项。首次入队时保存重试策略。`RetryAfter` 只可延长暂时失败的等待时间，无法绕过永久失败或次数限制。
 
 `Replay` 先读取当前死信代次。人工审核时应保存 `Lookup` 返回的 `Message.Generation`，将它传给 `ReplayAt` 或带延时的 `ReplayAfter`。仅匹配的死信可递增代次并重置次数，过期请求返回 `ErrConflict`。参见[重试和死信重放](../../services/queue.md#重试和死信重放)。
+
+~~~text
+var ErrConflict error
+var ErrLeaseLost error
+var ErrNotFound error
+
+func New(cfg Config) (*Queue, error)
+func RetryAfter(err error, delay time.Duration) error
+
+type Config = queue/reliable.Config
+type Queue = queue/reliable.Queue
+type Record = queue/reliable.Record
+type Stats = queue/reliable.Stats
+~~~
+
+## queue/reliable
+
+`github.com/hyperf/hf/queue/reliable` · [源码](https://github.com/hyperf/hf/tree/main/queue/reliable)
+
+旧项目和固定到旧版依赖的模板可以继续使用 `queue/reliable`。[`queue/redisjob`](#queueredisjob) 中的四个类型均为原类型的别名，`*reliable.Queue` 可直接传给接收 `*redisjob.Queue` 的函数。两个入口共用相同的错误值。仅切换导入路径和调用名称时，保留 Redis 实例、前缀及投递目标，无需迁移任务或重放已有消息。
 
 ### 投递和重放
 

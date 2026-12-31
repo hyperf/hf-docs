@@ -6,6 +6,10 @@
 
 本章先用 Redis 跑通一个可重试的任务，再介绍[事务去重](#为外部消息建立-mysql-事务回执)、[RabbitMQ](#在应用骨架中加入-rabbitmq)、[按键分区](#按键分区处理同步任务)和 [Redis 故障转移](#redis-streams-接管与切主)。
 
+本文用 [`queue/redisjob`](../api/go/queue.md#queueredisjob) 管理任务状态。它把任务正文、租约、重试计划和死信保存在 Redis。票据由独立的投递驱动传递，下面的示例用 [`queue/redisstream`](../api/go/brokers.md#queueredisstream) 读写 Redis Streams。
+
+随附运行时的队列模板直接导入 `github.com/hyperf/hf/queue/redisjob`。指定 `--require` 时，为兼容较早版本，模板用 `redisjob "github.com/hyperf/hf/queue/reliable"`，两种模板都写 `redisjob.New`。已有项目可以继续使用 `reliable.Config` 和 `reliable.New`。只切换导入时保留原有任务前缀、投递目标和消费命令。
+
 ## 选择对应的消费者
 
 | 投递方式 | 启动进程 | 数据和失败处理 |
@@ -149,11 +153,11 @@ go run . jobs status report-01
 
 ### 追踪任务的发送与消费
 
-普通任务直接发送 `queue.NewMessage` 的结果，对应 `worker.Handle`。任务追踪使用独立目的地。首次用 `rec.PublishJob` 发送，或保存 `telemetry.Job` 产生的完整消息。消费时用 `rec.JobHandler(worker.Handle)`。可靠队列把这个函数作为 `reliable.Config.Handler`，等核对持久化的原始信封后才解包。生成的普通任务仍使用 `queue.Register`，只接受业务值。不要仅替换生产端，详见[升级和回退任务追踪](observability.md#升级和回退任务追踪)。
+普通任务直接发送 `queue.NewMessage` 的结果，对应 `worker.Handle`。任务追踪使用独立目的地。首次用 `rec.PublishJob` 发送，或保存 `telemetry.Job` 产生的完整消息。消费时用 `rec.JobHandler(worker.Handle)`。可靠队列把这个函数作为 `redisjob.Config.Handler`，等核对持久化的原始信封后才解包。生成的普通任务仍使用 `queue.Register`，只接受业务值。不要仅替换生产端，详见[升级和回退任务追踪](observability.md#升级和回退任务追踪)。
 
 ### 谁决定重试和死信
 
-直接调用 `worker.Handle(ctx, msg)` 时，Worker 按自己的 `queue.Policy` 安排尝试、等待和死信。若 `reliable.Queue` 使用 `worker.Handle` 作为处理函数，可靠队列负责同一张票的时限、重试和死信。内层 Worker 只执行一次，不会再叠加自己的重试次数或调用自己的死信回调。升级已有组合时，把需要保留的尝试次数和间隔放到外层配置。已有任务沿用首次投递时记录的策略。
+直接调用 `worker.Handle(ctx, msg)` 时，Worker 按自己的 `queue.Policy` 安排尝试、等待和死信。若 `redisjob.Queue` 使用 `worker.Handle` 作为处理函数，可靠队列负责同一张票的时限、重试和死信。内层 Worker 只执行一次，不会再叠加自己的重试次数或调用自己的死信回调。升级已有组合时，把需要保留的尝试次数和间隔放到外层配置。已有任务沿用首次投递时记录的策略。
 
 中间件应传递收到的上下文，保留消息的 ID、名称和代次，每次只调用下游一次。自行实现调度器时，可用 `queue.RunAttempt(ctx, msg, handler)` 为一次执行建立调用作用域。由调度器负责设置期限、处理 panic 和保存执行结果。
 
@@ -169,11 +173,11 @@ go run . jobs status report-01
 
 ### 根据下游响应延后重试
 
-如果下游要求至少等 30 秒再试，在可靠队列的处理函数中返回 `reliable.RetryAfter(err, 30*time.Second)`。例如原计划等待 2 秒，这次就改为 30 秒。队列取两个等待时间中的较大值，向上取整到毫秒，将下次执行时间写入 Redis，消费者可以继续处理其他任务。
+如果下游要求至少等 30 秒再试，在可靠队列的处理函数中返回 `redisjob.RetryAfter(err, 30*time.Second)`。例如原计划等待 2 秒，这次就改为 30 秒。队列取两个等待时间中的较大值，向上取整到毫秒，将下次执行时间写入 Redis，消费者可以继续处理其他任务。
 
 延迟只影响这一次普通临时错误的重试。超时仍按原策略处理，永久错误和次数耗尽的任务仍进入死信。下游提供的等待值若不可信，先按业务要求设置上限。
 
-修复故障后，要错开死信恢复时间，可读取死信记录，调用 `q.ReplayAfter(ctx, id, record.Message.Generation, 5*time.Minute)` 并检查错误。延迟须为非负整毫秒。成功后旧票据失效，尝试次数归零，新一代任务按 Redis 时间延迟 5 分钟。若返回 `reliable.ErrConflict`，重新查询记录。`ReplayAt` 和命令行重放仍立即调度。
+修复故障后，要错开死信恢复时间，可读取死信记录，调用 `q.ReplayAfter(ctx, id, record.Message.Generation, 5*time.Minute)` 并检查错误。延迟须为非负整毫秒。成功后旧票据失效，尝试次数归零，新一代任务按 Redis 时间延迟 5 分钟。若返回 `redisjob.ErrConflict`，重新查询记录。`ReplayAt` 和命令行重放仍立即调度。
 
 ## 用事务 Outbox 补发通知
 
@@ -280,7 +284,7 @@ func refundHandler(db *sql.DB) queue.Handler {
 
 Redis 默认保留成功记录 24 小时，死信保留到重放。合理设置持久化和容量，避免未完成的任务被驱逐。业务唯一约束要覆盖全部重试和人工重放周期，不能只依靠 Redis 的记录保留期。停机时发送终止信号后等待消费者退出，给在途任务留足清理时间。
 
-自行接入消息系统时，用 `queue.NewMessage` 构造消息，调用 `queue.Publisher.Publish` 投递。`queue.Driver` 提供消费和关闭接口。若用 `reliable.Queue` 管理延迟与重试，即使 RabbitMQ 或 Kafka 负责传递消息，任务状态仍保存在 Redis。为领取凭据单独配置投递目标，避免与普通业务消息混用。
+自行接入消息系统时，用 `queue.NewMessage` 构造消息，调用 `queue.Publisher.Publish` 投递。`queue.Driver` 提供消费和关闭接口。若用 `redisjob.Queue` 管理延迟与重试，即使 RabbitMQ 或 Kafka 负责传递消息，任务状态仍保存在 Redis。为领取凭据单独配置投递目标，避免与普通业务消息混用。
 
 ### 字符串任务的可选保留策略
 
@@ -526,7 +530,7 @@ if err != nil {
 
 先在 Redis 配置 `unixsocket` 和 `unixsocketperm`。为套接字使用受限目录，确认服务用户有目录搜索权及套接字写权限。容器间共享时挂载专用目录，在两侧核对实际的组 ID。保留 Redis 的认证和 ACL。
 
-自建客户端时将 `redis.Options.Network` 设为 `"unix"`，`Addr` 填应用可见的套接字绝对路径。对于非幂等写入，设置 `MaxRetries: -1`。启动时用有超时的上下文调用 `client.Ping(ctx).Result()`，期望返回 `PONG` 且无错误。将同一客户端传给 `redisstream.Config.Client` 和 `reliable.Config.Redis`。创建方在消费退出、驱动关闭后关闭客户端。
+自建客户端时将 `redis.Options.Network` 设为 `"unix"`，`Addr` 填应用可见的套接字绝对路径。对于非幂等写入，设置 `MaxRetries: -1`。启动时用有超时的上下文调用 `client.Ping(ctx).Result()`，期望返回 `PONG` 且无错误。将同一客户端传给 `redisstream.Config.Client` 和 `redisjob.Config.Redis`。创建方在消费退出、驱动关闭后关闭客户端。
 
 固定路径不会自动跟随 Sentinel 切主。地址不可用时返回连接错误，先确认目标实例和已提交的业务记录。跨主机部署或需要自动发现新主库时，沿用下节的故障转移客户端。
 

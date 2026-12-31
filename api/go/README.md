@@ -23,18 +23,19 @@
 | 生成接口文档 | [`openapi.Generate`](contracts.md#openapi) | 使用显式声明生成 OpenAPI 3.0.3。 |
 | 计数 | [`counter.Local` 与 `counter.NewShared`](cache.md#counter) | 前者为进程内计数，后者借用 Redis 客户端。 |
 | 操作数据库 | [`data/transaction`](database.md#datatransaction) 负责事务，[`poolguard/mysqlsession`](database.md#poolguardmysqlsession) 临时设置 MySQL 会话变量 | 驱动由应用选择。`data.Open` 面向本地订单实验，`poolguard.Probe` 只在隔离环境使用。 |
-| 调度和投递 | 进程内任务用 `task`，跨进程投递看 [`queue`](queue.md#queue)，定时触发用 `schedule` | `async` 仅兼容特定订单协议。`queue/reliable` 在 Redis 保存作业状态，还需要投递驱动。 |
+| 调度和投递 | 进程内任务用 `task`，跨进程投递看 [`queue`](queue.md#queue)，定时触发用 `schedule` | `async` 仅兼容特定订单协议。[`queue/redisjob`](queue.md#queueredisjob) 用 Redis 保存任务状态，投递票据时需另选驱动。 |
+| 按名称调用扩展函数 | [`macro.Registry`](context.md#macro) 在运行时注册和查找函数 | 每个注册表单独保存扩展，共享时传递同一个指针。 |
 | 为方法增加切面 | `aspect.Bind` 直接返回可调用的方法，`aop.Bind` 是编译期标记 | [核对构建方式](../../core/aop.md)，避免漏掉织入步骤。 |
 
 当前主线新增 `openapi`、`counter`、`httpserver`，分别与 `swagger`、`memory`、`application` 共享原有类型。可以逐个文件迁移。反射得到的类型包路径仍指向原声明包，按类型注册依赖时无需重复注册。
 
-主线 CLI 新建应用时，随附运行时默认包含 `codec/json`、`view/blade`、`rpc/wire`、`openapi`、`httpserver` 和 `poolguard/mysqlsession`。原先导入 `serializer`、`viewengine`、`protocol` 的代码可以继续使用。`counter` 和 `memory` 只随使用 Redis 的组合提供，包括 `--with redis`、`cache`、`queue`、`schedule` 和 `--preset service`。旧项目和固定版本项目请按下节核对依赖。
+主线 CLI 新建应用时，随附运行时默认包含 `codec/json`、`macro`、`view/blade`、`rpc/wire`、`openapi`、`httpserver` 和 `poolguard/mysqlsession`。原先导入 `serializer`、`macroable`、`viewengine`、`protocol` 的代码可以继续使用。`counter` 和 `memory` 只随使用 Redis 的组合提供，包括 `--with redis`、`cache`、`queue`、`schedule` 和 `--preset service`。`queue/redisjob` 和 `queue/reliable` 随启用队列的组合提供，包括 `--with queue`、`--with schedule` 和 `--preset service`。旧项目和固定版本项目请按下节核对依赖。
 
 同一文件需要运行时和组件配置时，为组件使用明确的导入别名，例如 `dbcomponent "github.com/hyperf/hf/components/database"`。这样 `dbcomponent.Options` 和 `database.Session` 可以共用。其余可按需使用 `queuecomponent`、`rediscomponent`、`sentrycomponent`。若同时使用原生 gRPC 与 HF，保留 `grpc.Server`，把 `github.com/hyperf/hf/grpc` 导入为 `hfgrpc`。组件发现所用的 `//hyperf:component` 空白导入仍需保留。
 
 ## 确认应用实际使用的版本
 
-本页对应 [HF 966db3c 的公开声明](https://github.com/hyperf/hf/blob/966db3c43cc07b272b944f588086e4f81a6861a7/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
+本页对应 [HF ec71bc9 的公开声明](https://github.com/hyperf/hf/blob/ec71bc962ec3ab0ba23dba752e383c495d53ae06/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
 
 在应用模块根目录执行下列命令。第一条显示模块版本及替换路径，后两条分别查类型和方法。找不到标识符时，先对照当前依赖和[升级说明](../../quick-start/install.md)，不要仅凭 CLI 版本判断。
 
@@ -104,7 +105,8 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`invocation`](context.md#invocation) | 管理调用范围和并行子任务 | 上下文、事件与并行任务 |
 | [`kernel`](application.md#kernel) | 装配应用、解析命令和管理生命周期 | 应用与生命周期 |
 | [`logger`](telemetry.md#logger) | 配置具名日志通道和字段脱敏 | 日志、指标与追踪 |
-| [`macroable`](context.md#macroable) | 注册和调用动态扩展 | 上下文、事件与并行任务 |
+| [`macro`](context.md#macro) | 按名称注册和调用强类型扩展函数 | 上下文、事件与并行任务 |
+| [`macroable`](context.md#macroable) | 扩展函数注册表的兼容入口 | 上下文、事件与并行任务 |
 | [`memory`](cache.md#memory) | 进程内计数与 Redis 共享计数 | 缓存与存储 |
 | [`modelcache`](cache.md#modelcache) | 缓存模型并补偿失效操作 | 缓存与存储 |
 | [`openapi`](contracts.md#openapi) | 按服务生成 OpenAPI 3.0.3 文档 | 资源、模板与接口描述 |
@@ -121,8 +123,9 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`queue/nsq`](brokers.md#queuensq) | 连接 NSQ 节点和发现服务 | 消息代理 |
 | [`queue/outbox`](queue.md#queueoutbox) | 同库投递、消费者回执与人工重放 | 队列与可靠投递 |
 | [`queue/rabbit`](brokers.md#queuerabbit) | 使用 RabbitMQ 队列或向交换机发布 | 消息代理 |
+| [`queue/redisjob`](queue.md#queueredisjob) | 用 Redis 管理任务状态、租约和重试 | 队列与可靠投递 |
 | [`queue/redisstream`](brokers.md#queueredisstream) | 投递和接管 Redis Streams 消息 | 消息代理 |
-| [`queue/reliable`](queue.md#queuereliable) | 管理任务状态、租约和重试 | 队列与可靠投递 |
+| [`queue/reliable`](queue.md#queuereliable) | Redis 任务状态管理的兼容入口 | 队列与可靠投递 |
 | [`resource`](contracts.md#resource) | 投影业务对象与生成分页链接 | 资源、模板与接口描述 |
 | [`rpc`](rpc.md#rpc) | 处理 JSON-RPC、强类型调用与多路复用 | RPC 与传输协议 |
 | [`rpc/wire`](rpc.md#rpcwire) | 读写长度帧和带通道 ID 的多路复用帧 | RPC 与传输协议 |
