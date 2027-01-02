@@ -129,7 +129,7 @@ go run . serve 127.0.0.1:19506
 
 即使 `sampled=false`，操作也会计入指标并写入结构化日志。比较两者时注意单位，日志 `duration_us` 用微秒，Prometheus 直方图用秒。框架日志只记录限定字段。记录业务原因时，可用 `telemetry.Current(ctx).RequestID` 取得请求编号，或用 `telemetry.Correlate(ctx, log)` 创建仅供当前请求使用的日志实例。正文和自定义属性要自行脱敏，避免记录原始负载、口令或数据库连接串。
 
-使用 `github.com/hyperf/hf/errors` 时，`*errors.Error`、`*errors.PanicError`、`errors.Wrap` 与 `errors.Expose` 原生实现 `slog.LogValuer`，传入 `slog` 或 `hf/logger` 后直接输出结构化 `code`、`reason`、`domain`、`message` 和 `meta` 分组；若经标准库 `fmt.Errorf("%w", err)` 或 `errors.Join` 包装，使用 `errors.LogAttr(err)` 保留分组结构，配合 `hf/logger` 的 `Channel.Redact` 或 `slog.HandlerOptions.ReplaceAttr` 按键脱敏敏感字段。详见 [结构化日志与字段脱敏](../api/go/errors.md#6-结构化日志与字段脱敏)。
+使用 `github.com/hyperf/hf/errors` 时，`*errors.Error`、`*errors.PanicError`、`errors.Wrap` 与 `errors.Expose` 原生实现 `slog.LogValuer`，传入 `slog` 或 `hf/logger` 后直接输出结构化 `code`、`reason`、`domain`、`message` 和 `meta` 分组；若经标准库 `fmt.Errorf("%w", err)` 或 `errors.Join` 包装，使用 `errors.LogAttr(err)`。主字段取最终分类对应的分支，其他分支仍可在 `errors` 中查看，恢复的 panic 统一记为 `Internal`。配合 `hf/logger` 的 `Channel.Redact` 或 `slog.HandlerOptions.ReplaceAttr` 按键脱敏敏感字段。详见 [结构化日志与字段脱敏](../api/go/errors.md#6-结构化日志与字段脱敏)。
 
 将链路导出到 OpenTelemetry Collector 时，需要引用含 `telemetry/otel` 和 `telemetry/otlp` 的完整框架模块。默认骨架随附的精简运行时不含这两个包。
 

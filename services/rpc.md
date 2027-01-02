@@ -648,5 +648,5 @@ PHP 的 `ServiceClient` 收到摘流错误后抛出 `RequestException`，错误�
 
 使用 `github.com/hyperf/hf/errors` 体系时，可以通过对应的协议适配包在 JSON-RPC、PHP Hyperf 遗留服务与 gRPC 之间统一错误语义：
 
-- **JSON-RPC 与 PHP Hyperf 兼容（`errors/rpc`）**：服务端用 `ToError` 将 `*errors.Error` 编码为受字节预算约束的 `*rpc.Error`，客户端用 `FromError` 解码为带远端标记的 `*errors.Error`。遇到 PHP Hyperf 3.x 返回的 `400`/`404`/`500` 或 `{"class":"...","code":404,"message":"..."}` 遗留异常载荷时，`FromError` 会安全映射且 4xx 不触熔断，业务侧仍可直接从原 `*rpc.Error.Data` 读取 PHP 异常类与业务码。详见 [JSON-RPC 与 PHP 兼容示例](../api/go/errors.md#3-go-互通与-php-hyperf-遗留响应兼容示例)。
+- **JSON-RPC 与 PHP Hyperf 兼容（`errors/rpc`）**：处理器可直接写 `return result, rpcerr.ToError(err)`。要访问 `Code` 或 `Data`，用 `ToRPCError` 并先判空。客户端从 JSON-RPC 响应或 Multiplex 帧中按各自协议提取 `*rpc.Error`，再用 `FromError` 解码为带远端标记的 `*errors.Error`。遇到 PHP Hyperf 3.x 返回的 `400`/`404`/`500` 或 `{"class":"...","code":404,"message":"..."}` 遗留异常载荷时，按外层数字码分类，外层 4xx 不触熔断，业务侧仍可直接从原 `*rpc.Error.Data` 读取 PHP 异常类与业务码。详见 [JSON-RPC 与 PHP 兼容示例](../api/go/errors.md#3-go-互通与-php-hyperf-遗留响应兼容示例)。
 - **gRPC 拦截器与详情传播（`errors/grpc`）**：`hf/grpc.NewServer` 与 `hf/grpc.StreamServer` 已自动转换 `*errors.Error`；如需 `WithPanicHandler`、自定义字节上限或客户端自动解码，安装 `UnaryServerInterceptor`、`StreamServerInterceptor`、`UnaryClientInterceptor` 与 `StreamClientInterceptor`，并支持 `WithProtoDetail` 附着任意自定义 protobuf 详情。详见 [gRPC 错误处理（`errors/grpc`）](../api/go/errors.md#errorsgrpc)。

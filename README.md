@@ -76,7 +76,7 @@ HF 是一个 Go 应用框架。同一个业务方法可以处理 HTTP 请求，�
 | [配置与容器](api/go/configuration.md) | 用 [`config/provider`](api/go/configuration.md#configprovider) 合并配置，区分配置加载、动态更新和依赖的有效期。 |
 | [上下文、事件与并行任务](api/go/context.md) | 传递请求状态、调度有关联的任务、组合处理步骤，或用 [`macro`](api/go/context.md#macro) 注册扩展函数。 |
 | [切面与代码生成](api/go/aop.md) | 选择显式调用链、编译期绑定或生成包装方法。 |
-| [错误处理与跨协议传播](api/go/errors.md) | 用 [`errors`](api/go/errors.md#errors) 定义 AIP-193 结构化错误、单次抓栈与脱敏日志，并通过 [`errors/http`](api/go/errors.md#errorshttp)、[`errors/grpc`](api/go/errors.md#errorsgrpc) 和 [`errors/rpc`](api/go/errors.md#errorsrpc) 在跨协议与 PHP 互通中安全传播。 |
+| [错误处理与跨协议传播](api/go/errors.md) | 用 [`errors`](api/go/errors.md#errors) 定义 AIP-193 结构化错误、单次抓栈与脱敏日志，按服务端故障优先级处理合并错误。通过 [`errors/http`](api/go/errors.md#errorshttp)、[`errors/grpc`](api/go/errors.md#errorsgrpc) 和 [`errors/rpc`](api/go/errors.md#errorsrpc) 在跨协议与 PHP 互通中安全传播。 |
 | [HTTP 服务与校验](api/go/http.md) | 组装路由、处理请求和验证输入。 |
 | [资源、模板与接口描述](api/go/contracts.md) | 控制输出字段、渲染页面、用 [`view/blade`](api/go/contracts.md#viewblade) 转换 Blade 模板、描述和调用 HTTP 接口。 |
 | [数据库与事务](api/go/database.md) | 配置连接池、按主键查询、控制写入条件，用 [`database/transaction`](api/go/database.md#databasetransaction) 处理事务结果。 |

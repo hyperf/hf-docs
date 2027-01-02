@@ -114,8 +114,9 @@ HTTP JSON-RPC 客户端共用的熔断器在冷却后只放行一个探测。连
 
 调用方同时处理 `*errors.Error`、`*rpc.Error` 和 `rpc.HTTPError` 时，可直接把 `errors/rpc` 提供的 `CountsFailure` 赋给 `Policy.CountsFailure`，并将 `Transient` 传入 `Policy.Do`：
 
-- `NotFound`、`InvalidArgument`、`Canceled` 等客户端或中性错误不计入熔断故障，也不重试；
-- `Unavailable`、解码为 `Unavailable` 的 `*rpc.Error` 及 HTTP 502/503/504 归类为可重试瞬时故障，多错误 `Join` 树按 fail-closed 判定。
+- 本地 `NotFound`、`InvalidArgument` 等拒绝保持熔断状态，释放半开探测名额。收到远端业务响应会清除连续失败计数，半开时恢复放行。传入原始 `*rpc.Error` 和解码后的远端错误结果一致。窗口熔断器在正常放行期间仍按窗口累计故障。
+- `Unimplemented`（HTTP 501 或 RPC `-32601`）会计入依赖故障，不自动重试。取消码 `-32003` 不计入故障。摘流码 `-32002` 对应 `Unavailable`，仅在幂等且有剩余预算时才会重试。
+- `Unavailable`、解码为 `Unavailable` 的 `*rpc.Error` 及传输层 `rpc.HTTPError` 502/503/504 归类为可重试瞬时故障，多错误 `Join` 树按 fail-closed 判定。
 
 完整用法见 [配合 `governance.Policy` 熔断与瞬时重试](../api/go/errors.md#4-配合-governancepolicy-熔断与瞬时重试)。
 

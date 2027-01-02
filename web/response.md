@@ -95,7 +95,7 @@ func Exceptions() *web.ExceptionChain {
 如果需要把 AIP-193 错码、字段校验详情和 `Retry-After` 统一输出为 RFC 9457 `application/problem+json`，可将 `errors/http` 的 `ExceptionHandler` 放在异常链首位，后接 `web.JSONExceptions(nil)`。
 
 - 下游服务解码得到的远端错误（`errors.IsRemote(err) == true`）默认按 fail-closed 脱敏（其中 `Unavailable`/`DeadlineExceeded`/`ResourceExhausted` 归为 503，其余归为 500），避免把内部依赖细节透传给外部调用方；确需跨跳透传时，由业务层显式调用 `errors.Expose(err)`。
-- 客户端调用方用 `FromResponse` 自动还原 `Problem+JSON` 与 `Retry-After`；需要保留非 JSON 网关响应原文（如 502 HTML）或避免误判第三方自定义 JSON 时，改用 `DecodeResponse`。
+- `Write` 与 `ExceptionHandler` 输出的 JSON 最多 64 KiB，超限时优先保留错码与业务原因。`DecodeResponse` 只解码与 HTTP 状态一致的 `application/problem+json` 对象，其他响应保留原文前 64 KiB。`FromResponse` 在解码失败时按 HTTP 状态兜底，对 429 和 503 还会解析 `Retry-After`。两者都由调用方关闭正文。
 
 完整状态码映射、选项与端到端示例见 [HTTP 错误处理（`errors/http`）](../api/go/errors.md#errorshttp)。
 

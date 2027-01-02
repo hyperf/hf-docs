@@ -13,14 +13,14 @@
 HF 的错误处理包组按以下原则设计：
 
 - **标准库超集与零迁移成本**：`github.com/hyperf/hf/errors` 完整导出了 Go 1.26 标准库 `errors` 的全部符号（`New`、`Is`、`As`、`AsType`、`Unwrap`、`Join`、`ErrUnsupported`），直接替换导入即可使用。`errors`、`errors/http` 与 `errors/rpc` 零第三方依赖，随离线运行时打包；`errors/grpc` 依赖 `grpc-go` 和 `protobuf`，属于完整模块可选包。
-- **按需单次抓栈**：`errors.New` 直接透传标准库，不抓栈、零额外分配；`Define` 永远不抓栈（本地服务端故障哨兵在首次 `WithCause(nonNil)` 时惰性抓一次）；非服务端故障（4xx、`Canceled`、`Unimplemented`）默认不抓栈（需要时显式调用 `WithStack()`）；服务端故障（`Code.IsServerFault() == true`，即 `Internal`、`Unknown`、`DataLoss`、`Unavailable`、`DeadlineExceeded`）以及 `Errorf`/`Wrap`/`Wrapf`/`WithStack` 仅在错误链尚未携带堆栈时抓一次栈，外层再次包装直接复用已有堆栈；`FromPanic` 始终在 recover 现场捕获一份调用栈。`StackFrames` 通过 `runtime.CallersFrames` 完整展开编译器内联帧。
-- **AIP-193 统一错码与 COW 不可变结构**：16 个规范错码与 `OK` 对齐 Google AIP-193，`Code` 零值为 `Unknown`（防止未初始化值被误判成功）。`*errors.Error` 所有派生方法均为写时复制（COW），包级哨兵定义后可安全并发派生；所有读方法对 `nil` 接收者均安全。
+- **按需抓栈**　`errors.New` 沿用标准库实现。`Define` 声明的哨兵不抓栈，本地服务端故障哨兵首次附加缺少堆栈的非空原因时才抓栈。`Code.New`、`Code.Wrap` 等构造器仅为服务端故障自动抓栈。`Errorf`、`Wrap`、`Wrapf`、`WithStack` 也会补齐缺失的栈。`FromPanic` 始终记录恢复现场，`StackFrames` 可展开内联帧。
+- **统一错码和写时复制**　`Code` 的零值是 `Unknown`。包级哨兵可并发派生，内置详情按值保存。业务自定义的指针、切片或映射仍由调用者管理，添加后请勿并发修改。
 - **Fail-Closed 远端错误脱敏**：所有客户端解码函数（`http.FromResponse`、`http.FromProblem`、`grpc.FromStatus`、`grpc.FromError`、`rpc.FromError`）产出的 `*errors.Error` 都带有远端标记（`IsRemote(err) == true`）。当本服务把未显式放行的远端错误写回调用方时，按 fail-closed 脱敏并清除 Reason、Domain、Metadata、FieldViolation、RetryInfo 与自定义详情：
   - 下游错码为 `Unavailable`、`DeadlineExceeded` 或 `ResourceExhausted` 时，脱敏为 **`Unavailable`**（HTTP 503 / gRPC `Unavailable` / RPC `-32011`，消息 `"upstream service unavailable"`）；
   - 其余远端错码统一脱敏为 **`Internal`**（HTTP 500 / gRPC `Internal` / RPC `-32603`，消息 `"upstream request failed"`）。
   - 确需跨跳透传时，由业务层显式调用 `errors.Expose(err)` 或开启对应协议包的 `WithRemotePassthrough()`。
-- **多错误树与 Panic 安全归约**：跨协议写出、`CodeOf`、`IsRemote` 与日志展开对 `errors.Join` 形成的多分支错误树采用有界防环 DFS（最大深度 256、最大节点数 4096），耗尽预算时 fail-closed（`CodeOf` 归为 `Unknown`、`IsRemote` 返回 `true`）。多分支优先级遵循「非 `Unavailable` 的服务端故障 > `Unavailable` > 客户端拒绝」；`FromPanic` 封装的 `*PanicError` 永远归类为 `Internal`，即使 panic 载荷本身是 `NotFound` 也不会降级为 4xx。
-- **消除 typed-nil 陷阱**：所有可能返回空结果的解码函数统一返回 `(*errors.Error, bool)`；`Code.Wrap` / `Code.Wrapf` 在 `cause == nil`（或 typed-nil `*Error`/`*PanicError`）时返回无类型 `nil`（`error`），不会出现 `err != nil` 但内部指针为 `nil` 的陷阱。
+- **多错误树与 panic**　`CodeOf`、协议输出与结构化日志对多分支错误优先选取不可重试的服务端故障，其次是 `Unavailable`，最后是客户端拒绝。`FromPanic` 恢复的异常即使被 `NotFound.Wrap` 或 `WithCause` 包裹，也按 `Internal` 处理并隐藏外层业务字段。可沿原始错误链排查原因。用 `WithCause` 换回普通原因后，派生值恢复业务分类。
+- **空错误**　`Code.Wrap`、`Code.Wrapf` 和 `rpcerr.ToError` 接收 `nil` 或带类型的空 `*errors.Error`、`*errors.PanicError` 时都返回空 `error`。要读取 RPC 字段，请先对 `rpcerr.ToRPCError` 返回的指针判空。
 - **原生 `slog` 与 `hf/logger` 脱敏日志**：`*Error`、`*PanicError`、`Wrap`/`WithMessage` 与 `Expose` 均实现 `slog.LogValuer`，传入 `slog` 或 `hf/logger` 直接输出结构化分组；经标准库 `fmt.Errorf("%w", err)` 或 `errors.Join` 包装时，使用 `errors.LogAttr(err)` 保留结构化字段与脱敏。
 
 各协议的载荷限制与使用边界：
@@ -28,7 +28,7 @@ HF 的错误处理包组按以下原则设计：
 | 包 | 随附离线运行时 | 出站消息上限 | 出站详情/载荷上限 | 入站读取上限 |
 | --- | --- | --- | --- | --- |
 | `errors` | 是（严格仅标准库） | 无 | 无 | — |
-| `errors/http` | 是（0 第三方依赖） | 无 | 无 | `FromResponse` / `DecodeResponse` 最多读取 64 KiB |
+| `errors/http` | 是（0 第三方依赖） | 计入正文 | `Write` 和 `ExceptionHandler` 输出的 JSON 最多 64 KiB | 处理前 64 KiB，额外探读 1 字节判断超限 |
 | `errors/grpc` | 否（需完整模块） | 默认 512 字节（`WithMaxMessageBytes` 可调） | 默认 4096 字节（`WithMaxDetailBytes` 可调） | 由 gRPC 消息上限控制 |
 | `errors/rpc` | 是（0 第三方依赖） | 固定 1024 字节 | 默认 8192 字节（`WithMaxDataBytes` 可调） | 由 RPC 帧上限控制 |
 
@@ -115,7 +115,7 @@ type Frame struct
 格式化动词（`*Error`、`*PanicError`、`Wrap`/`WithMessage`/`Expose` 包装器统一支持）：
 
 - `%v` / `%s`：单行文本；`%q`：带引号文本；`%x` / `%X`：十六进制文本；`%p`：指针地址；均完整支持宽度、精度与左对齐（如 `%20s`、`%.5v`、`%-30v`）。
-- `%+v`：输出完整错误链与调用栈，遇到 `errors.Join` 时逐分支打印堆栈，遇到多 `%w` 的 `Errorf` 时保留外层格式化文案，并在循环图下按深度/节点预算安全终止。
+- `%+v` 保留多 `%w` 的外层文字。要打印 `errors.Join` 的各分支堆栈，先用 `errors.WithStack(joined)` 或 `errors.Wrap(joined, msg)` 包装。直接格式化 `Join` 结果沿用标准库行为。
 - `%#v`（含 `%+#v`）：输出真实 Go 结构体类型名与字段。
 
 示例（对应 `errors/example_test.go` 的 `ExampleWrap`）：
@@ -171,7 +171,7 @@ type Code uint8
 
 全部 17 个 `Code` 语义、服务端故障归类与默认抓栈行为：
 
-| `Code` | 数值 | `IsServerFault()` | 默认抓栈 | `CircuitNeutral()` | 适用场景 |
+| `Code` | 数值 | `IsServerFault()` | 默认抓栈 | 本地 `CircuitNeutral()` | 适用场景 |
 | --- | --- | --- | --- | --- | --- |
 | `Unknown` | 0 | **是** | 是 | 否 | 零值与未分类的普通 Go 错误 |
 | `Canceled` | 1 | 否 | 否 | 是 | 调用方主动取消（`context.Canceled`） |
@@ -184,7 +184,7 @@ type Code uint8
 | `FailedPrecondition` | 8 | 否 | 否 | 是 | 系统当前状态拒绝执行（如库存不足、订单已关闭；HTTP 映射为 400） |
 | `Aborted` | 9 | 否 | 否 | 是 | 乐观锁/事务并发冲突，适合由上层整笔重试 |
 | `OutOfRange` | 10 | 否 | 否 | 是 | 数值越界（如分页偏移超出范围） |
-| `Unimplemented` | 11 | **否** | **否** | **是** | 接口未实现（注意：HTTP 为 501，但**不是**服务端故障也不触熔断） |
+| `Unimplemented` | 11 | **是** | 是 | 否 | 接口未实现（HTTP 501），计入依赖故障，不自动重试 |
 | `Internal` | 12 | **是** | 是 | 否 | 服务端内部 bug、不变式破坏、已恢复的 panic |
 | `Unavailable` | 13 | **是** | 是 | 否 | 服务暂时不可用、节点摘流（瞬时故障，幂等可重试） |
 | `DataLoss` | 14 | **是** | 是 | 否 | 不可恢复的数据损坏或丢失 |
@@ -194,7 +194,7 @@ type Code uint8
 方法说明：
 
 - `Code.String()`：返回大写 AIP-193 名称，越界值返回 `"UNKNOWN"`。
-- `Code.IsServerFault()`：仅对 `{Internal, Unknown, DataLoss, Unavailable, DeadlineExceeded}` 及越界值（fail-closed 视为 `Unknown`）返回 `true`；对 `Unimplemented` 和 `OK` 返回 `false`。
+- `Code.IsServerFault()` 对 `Internal`、`Unknown`、`DataLoss`、`Unimplemented`、`Unavailable`、`DeadlineExceeded` 及越界值返回 `true`。
 - `Code.New(reason, message)` / `Code.Errorf(reason, format, args...)`：构造 `*Error`（`Code.Errorf` 仅格式化公开消息，**不解析 `%w`**，包装内部错误请用 `Code.Wrap`/`Code.Wrapf`）。
 - `Code.Wrap(cause, reason, message)` / `Code.Wrapf(cause, reason, format, args...)`：把内部 `cause` 包进 `*Error`；当 `cause` 为 `nil` 或 typed-nil `*Error`/`*PanicError` 时返回无类型 `nil`。
 - `Code.Is(err)`：等价于 `CodeOf(err) == c`，按错码分支的首选写法。
@@ -263,7 +263,7 @@ type Error struct
 - **读方法（全部对 `nil` 接收者安全）**：
   - `Code()`（`nil` 返回 `OK`）、`Reason()`、`Domain()`、`Message()`、`Unwrap()`（返回内部 `cause`）、`Error()`（格式 `CODE (domain/reason): message: cause`，`nil` 返回 `"<nil>"`）；
   - `Meta(key)` 查单个键；`Metadata()` 按键字典序输出 `iter.Seq2[string, string]`；`CloneMetadata()` 返回可安全修改的 map 副本（空时返回 `nil`）；`Details()` 按序输出当前节点挂载的详情（自动克隆 `RawDetail.Value`）；
-  - `CircuitNeutral()`：对非 `nil`、非 `OK` 且 `!IsServerFault()` 的错误返回 `true`（4xx、`Canceled`、`Unimplemented`），供熔断器识别中性错误；
+  - `CircuitNeutral()` 仅对本地、非空、非服务端故障的拒绝返回 `true`。远端业务响应说明依赖已应答，可清除连续失败并恢复半开探测。
   - **`(*Error).IsRemote()` 与 `errors.IsRemote(err)` 的区别**：方法 `e.IsRemote()` 只看当前单个 `*Error` 节点的标志位；而包级函数 `errors.IsRemote(err)` 会做有界 DFS 并识别 `Expose`（耗尽预算 fail-closed 返回 `true`，遇到 `*PanicError` 返回 `false`）。业务判断与出站编码一律用 `errors.IsRemote(err)`。
 - **写时复制（COW）派生方法**（全部不修改原接收者，在 `nil` 上调用则从 `Unknown` 起步）：
   - `WithCause(cause)`：附加内部原因（`nil` 或 typed-nil 会被归为 `nil`；本地 5xx `Define` 哨兵首次绑定非空 `cause` 时惰性抓栈）；
@@ -316,7 +316,7 @@ fmt.Println("unwrap == dbErr:", derived.Unwrap() == dbErr)                 // tr
 
 // 3. 远端标记与 Expose 放行
 downstream := errors.InvalidArgument.New("CARD_DECLINED", "card declined").WithRemote()
-fmt.Println("remote:", errors.IsRemote(downstream), "circuitNeutral:", downstream.CircuitNeutral()) // true true
+fmt.Println("remote:", errors.IsRemote(downstream), "circuitNeutral:", downstream.CircuitNeutral()) // true false
 forwarded := errors.Expose(downstream)
 fmt.Println("after expose remote:", errors.IsRemote(forwarded)) // false
 ~~~
@@ -428,7 +428,7 @@ fmt.Println("is PanicError:", errors.IsType[*errors.PanicError](recovered), "cod
 7. `meta`（按键排序的 `slog.GroupAttrs`，非空时）
 8. `cause`（递归展开内部原因，受有界深度/节点预算保护）
 
-当错误是 `errors.Join` 多分支树时，`LogAttr(err)` 与 `Wrap(joinErr, ...)` 会输出 fail-closed 的顶层 `code`、`text` 以及嵌套的 `errors` 分组（按 `"0"`、`"1"` 展开各分支），确保所有分支的 `meta` 都能被脱敏规则覆盖；`LogAttr(nil)` 与 `LogAttr((*Error)(nil))` 返回空 `slog.Attr{}`，被 `slog` 自动省略。
+`errors.LogAttr(err)` 遇到 `Join` 时根据 `CodeOf` 的最终分类输出主字段，并在 `errors` 分组保留各个分支。即使外层有 `fmt.Errorf`，也可以按键处理分支的 `meta`。恢复的 panic 按 `Internal` 记录，原始错误可在 `cause` 中查看。`nil` 或空 `*Error` 会生成可省略的空属性。
 
 脱敏推荐两种做法：
 
@@ -516,8 +516,8 @@ stdLog.Error("wrapped-fmt", errors.LogAttr(fmt.Errorf("gateway: %w", base)))
 ### 2. 公开声明与逐项说明
 
 ~~~text
-const ContentType = "application/problem+json"
-const StatusClientClosedRequest = 499
+const ContentType untyped string = "application/problem+json"
+const StatusClientClosedRequest untyped int = 499
 
 func DecodeResponse(resp *net/http.Response) ([]byte, *errors.Error, bool)
 func ExceptionHandler(opts ...Option) web.ExceptionHandler
@@ -558,8 +558,12 @@ type Problem struct
 | `Write(w, err, opts...)` | 脱离 `hf/web` 在标准库 `net/http` 中直接写出 `Problem+JSON`；设置 `Content-Type`，若响应头尚未设置 `Retry-After` 且 `RetryAfter` 命中则自动写入。 |
 | `ExceptionHandler(opts...)` | 返回 `web.ExceptionHandler`，默认以 `r.URL.EscapedPath()`（不含查询参数）作为 `Instance`；遇到 `nil`/typed-nil 返回 `(zero, false)`。 |
 | `FromProblem(p)` | 将 `Problem` 还原为带远端标记的 `*errors.Error`；2xx 且 `Code` 为空或 `"OK"` 返回 `(nil, false)`；`Code` 无效时回退 `FromStatus(p.Status)`，消息按 `Detail → Title → Code` 回退。 |
-| `FromResponse(resp)` | 对 `resp == nil \|\| StatusCode < 400` **直接返回 `(nil, false)` 且不读取 `resp.Body`**；对 `>= 400` 最多读取 64 KiB，优先按 `Problem+JSON` 解码，非 JSON 响应（如 Nginx 502 HTML）按状态码安全兜底不泄露 HTML；429/503 自动解析 `Retry-After`（支持 RFC 9110 整秒与 HTTP-date）为 `errors.RetryInfo`。**调用方仍需自行 `resp.Body.Close()`**。 |
-| `DecodeResponse(resp)` | 对 `resp == nil \|\| StatusCode < 400` 返回 `(nil, nil, false)` 且不读取 `resp.Body`；对 `>= 400` 最多读取 64 KiB 并**始终返回已读原始字节**，仅当响应为合法 JSON 对象且 `Content-Type` 为 `application/problem+json` 或通过严格 RFC 9457/AIP-193 判定时返回 `(*errors.Error, true)`（拒绝 `null` 及第三方普通 JSON 如 `{"code":"E1001"}`），不解析 `Retry-After`、不做 HTML 兜底。 |
+| `FromResponse(resp)` | 仅处理 HTTP 400 及以上的响应。无法严格解码时按实际 HTTP 状态兜底，忽略正文内容。429 和 503 还会解析 `Retry-After` 为 `errors.RetryInfo`，支持延迟秒数或 HTTP 日期。 |
+| `DecodeResponse(resp)` | 仅处理 HTTP 400 及以上的响应，返回原始正文前 64 KiB。仅接受 `application/problem+json` 对象。普通 JSON、`null`、读取失败、超限或状态冲突返回 `(raw, nil, false)`。不处理 `Retry-After`。 |
+
+两个入口均由调用方关闭 `resp.Body`。空响应或状态码小于 400 时不会读取正文。读取时会额外探读 1 字节判断是否超过 64 KiB。正文的 `status` 可省略，指定后必须与 HTTP 状态一致。已知的 `code` 必须能映射到该状态，或能从该状态反向映射。比如 400 可携带 `FAILED_PRECONDITION`，422 可携带 `INVALID_ARGUMENT`，而 503 携带 `NOT_FOUND` 时，`FromResponse` 按 `Unavailable` 处理。
+
+`Write` 和 `ExceptionHandler` 以转义后的 JSON 字节数为准。超过 64 KiB 时先移除 `metadata`，再保留放得下的完整字段错误前缀。仍然超限时依次省略 `instance`、`type`、`detail`、`domain`，最后才舍弃 `reason`。`status` 和 `code` 始终保留。`ToProblem` 返回结构体，调用方自行序列化时需另行控制大小。
 
 ### 3. `ToProblem` / `FromProblem` / `RetryAfter` 与选项示例
 
@@ -644,6 +648,9 @@ app, err := web.New(
 	httperror.ExceptionHandler(httperror.WithTypeBase("https://api.example.com/errors")),
 	web.JSONExceptions(nil),
 )
+if err != nil {
+	panic(err)
+}
 
 mux := http.NewServeMux()
 mux.Handle("/", app)
@@ -658,7 +665,13 @@ mux.HandleFunc("/gateway-502", func(w http.ResponseWriter, _ *http.Request) {
 })
 
 // 客户端 1：FromResponse 解码 Problem+JSON 与 Retry-After
-resp, _ := client.Get(baseURL + "/rate-limit")
+srv := httptest.NewServer(mux)
+defer srv.Close()
+client, baseURL := srv.Client(), srv.URL
+resp, err := client.Get(baseURL + "/rate-limit")
+if err != nil {
+	panic(err)
+}
 defer resp.Body.Close()
 if ae, ok := httperror.FromResponse(resp); ok {
 	ri, _ := errors.Detail[errors.RetryInfo](ae)
@@ -666,10 +679,13 @@ if ae, ok := httperror.FromResponse(resp); ok {
 }
 
 // 客户端 2：DecodeResponse 对非 Problem 响应保留原始正文（不自动合成错误）
-rawResp, _ := client.Get(baseURL + "/gateway-502")
+rawResp, err := client.Get(baseURL + "/gateway-502")
+if err != nil {
+	panic(err)
+}
 defer rawResp.Body.Close()
 body, ae, isProblem := httperror.DecodeResponse(rawResp)
-// isProblem == false, ae == nil, string(body) == "<html>502 Bad Gateway</html>"
+fmt.Println(isProblem, ae == nil, string(body)) // false true <html>502 Bad Gateway</html>
 ~~~
 
 ---
@@ -678,7 +694,7 @@ body, ae, isProblem := httperror.DecodeResponse(rawResp)
 
 `github.com/hyperf/hf/errors/grpc` · [源码](https://github.com/hyperf/hf/tree/main/errors/grpc)
 
-需要完整模块（不包含于精简随附运行时）。使用标准 `google.golang.org/genproto/googleapis/rpc/errdetails`（`ErrorInfo`、`BadRequest`、`RetryInfo`）与任意 `proto.Message` 进行无损编解码。
+需要完整模块。可在 gRPC 状态中传递 `ErrorInfo`、`BadRequest`、`RetryInfo` 与自定义 protobuf 详情。转发远端详情前需明确放行，最终结果还受字节上限约束。
 
 `hf/grpc.NewServer` 与 `hf/grpc.StreamServer` 已经默认接入了 `errors/grpc` 的安全状态转换（其中隐式未分类 `codes.Unknown` 会统一收口为 `codes.Internal("handler failed")`）；当你需要自定义 `WithPanicHandler`、自定义字节上限、开启 `WithRemotePassthrough` 或客户端自动解码时，按需安装本包的 4 个拦截器。
 
@@ -710,13 +726,15 @@ func WithRemotePassthrough() Option
 | --- | --- |
 | `ToCode(c)` / `FromCode(c)` | 1:1 双向映射全部 16 个 AIP-193 错码与 `OK`；越界（含 32 位下的负数线缆状态码）统一安全回退为 `Unknown`。 |
 | `ToStatus(err, opts...)` / `ToError(err, opts...)` | 编码为 `*status.Status` / `error`（`nil` 或 typed-nil 返回 `OK` / `nil`）。默认消息上限 **512 字节**（UTF-8 rune 安全裁剪）、详情上限 **4096 字节**；按四级优先级打包详情：(1) `ErrorInfo`（最多 16 键、每项上限 256B，超预算先按字典序逆序原地裁元数据再保留 Reason/Domain）→ (2) `RetryInfo` → (3) `BadRequest`（二分查找可装下的最大 `FieldViolation` 前缀）→ (4) 剩余自定义 `RawDetail` protobuf。 |
-| `FromStatus(st)` / `FromError(err)` | `nil`/`OK` 返回 `(nil, false)`；自动解析 `ErrorInfo`/`BadRequest`/`RetryInfo` 并将其他 `Any` 保存为 `errors.RawDetail`，标记为 Remote。`FromError` 在错误树中查找首个非 OK 的 `GRPCStatus()` 并解码。 |
+| `FromStatus(st)` / `FromError(err)` | `nil`/`OK` 返回 `(nil, false)`；解析 `ErrorInfo`、`BadRequest`、`RetryInfo`，其余 `Any` 保存为 `errors.RawDetail`。解码结果带远端标记。`FromError` 在错误树中查找首个非 OK 的 `GRPCStatus()` 并解码。 |
 | `WithProtoDetail(err, msgs...)` | 将任意 `proto.Message` 序列化为 `errors.RawDetail` 挂载到 `*errors.Error`（`err == nil` 返回错误，跳过 `nil` 消息）。 |
 | `Detail[T](err)` / `AsDetail(err, dst)` | 提取自定义 protobuf 详情，并对 `*errdetails.ErrorInfo` / `*errdetails.BadRequest` / `*errdetails.RetryInfo` 支持从核心 `*errors.Error` 字段按需合成；`AsDetail` 原子反序列化（失败不污染 `dst`）。 |
-| `UnaryServerInterceptor` / `StreamServerInterceptor` | 恢复 panic（先置返回为 `Internal("internal server error")` 再在二次 recover 保护下调用 `WithPanicHandler`）、优先响应入站 `ctx.Err()` 而不覆盖本地 4xx/`*validation.Errors`、并用 `ToStatus` 编码错误。 |
+| `UnaryServerInterceptor` / `StreamServerInterceptor` | 默认和显式拦截器对空错误保留响应。入站上下文已结束时，超时或取消会取代成功或服务端故障，保留本地业务拒绝。未分类错误和 panic 返回 `Internal("handler failed")`。`WithPanicHandler` 可记录恢复现场。叠加 HF 拦截器时用最内层的预算编码一次，直接返回的原生状态也受预算约束。 |
 | `UnaryClientInterceptor` / `StreamClientInterceptor` | 自动将 gRPC 状态错误解码为远端 `*errors.Error`；流式拦截器覆盖建流、`Header`、`CloseSend`、`SendMsg` 与 `RecvMsg` 且严格保留 `io.EOF`。 |
 | `WithMaxDetailBytes(n)` / `WithMaxMessageBytes(n)` | `WithMaxDetailBytes(<=0)` 关闭所有详情；`WithMaxMessageBytes(<=0)` 忽略并沿用默认 512 字节。 |
 | `WithPanicHandler(fn)` / `WithRemotePassthrough()` | `fn` 接收带调用栈的 `*errors.PanicError`（即使 `fn` 自身 panic 也不会击穿服务端）；`WithRemotePassthrough` 关闭远端脱敏。 |
+
+同一状态按 AIP-193 每种标准详情各携带一份。若无需裁剪，`Detail[*errdetails.BadRequest]` 可读出字段的 `LocalizedMessage`，`Detail[*errdetails.RetryInfo]` 可区分显式零延迟与缺少详情。用 `errors.Expose` 转发后这些信息仍会保留。`WithMaxDetailBytes` 核算包含错码和消息的整个序列化状态，超限时先减少详情，消息本身另受 `WithMaxMessageBytes` 控制。
 
 ### 2. 状态编解码与自定义 Protobuf 详情示例
 
@@ -761,60 +779,100 @@ if remote, ok := grpcerr.FromStatus(st); ok {
 
 ### 3. 与 `hf/grpc` 一元/流式拦截器端到端示例
 
-以下示例对应 `errors/testdata/examples/grpc_e2e_test.go` 与 `errors/grpc/example_test.go`：
+以下示例用本机临时端口演示，明文连接仅供本地测试。业务项目可使用生成的服务描述和客户端。完整断言见 `errors/testdata/examples/grpc_e2e_test.go`。
 
 ~~~go
-// 服务端：挂载一元（含 panic 观测钩子）与流式拦截器
 srv, err := hfgrpc.NewServer(
 	hfgrpc.ServerConfig{Plaintext: true, Timeout: 5 * time.Second},
 	grpc.ChainUnaryInterceptor(grpcerr.UnaryServerInterceptor(
 		grpcerr.WithPanicHandler(func(ctx context.Context, err error) {
-			// err 为 *errors.PanicError，可安全记录堆栈；客户端仅收到通用 Internal
-			log.ErrorContext(ctx, "grpc panic recovered", "error", err)
+			slog.ErrorContext(ctx, "grpc panic recovered", errors.LogAttr(err))
 		}),
 	)),
-	grpc.ChainStreamInterceptor(grpcerr.StreamServerInterceptor()),
+	grpc.ChainStreamInterceptor(hfgrpc.StreamServer(10*time.Second), grpcerr.StreamServerInterceptor()),
 )
-
-// 处理器中返回带 FieldViolation 与自定义 protobuf 详情的错误
-base := errors.InvalidArgument.New("INVALID_SKU", "invalid sku").
-	WithDomain("catalog.hf").
-	WithMeta("sku", "bad#1").
-	WithDetail(errors.FieldViolation{Field: "sku", Reason: "FORMAT"})
-rich, err := grpcerr.WithProtoDetail(base, wrapperspb.String("audit-9"))
 if err != nil {
-	return nil, err
+	panic(err)
 }
-return nil, rich
+check := func(context.Context, any) (any, error) {
+	base := errors.InvalidArgument.New("INVALID_SKU", "invalid sku").
+		WithDetail(errors.FieldViolation{Field: "sku", Reason: "FORMAT"})
+	rich, err := grpcerr.WithProtoDetail(base, wrapperspb.String("audit-9"))
+	if err != nil {
+		return nil, err
+	}
+	return nil, rich
+}
+desc := &grpc.ServiceDesc{
+	ServiceName: "example.Catalog",
+	HandlerType: (*any)(nil),
+	Methods: []grpc.MethodDesc{{
+		MethodName: "Check",
+		Handler: func(_ any, ctx context.Context, dec func(any) error, ic grpc.UnaryServerInterceptor) (any, error) {
+			req := new(emptypb.Empty)
+			if err := dec(req); err != nil {
+				return nil, err
+			}
+			return ic(ctx, req, &grpc.UnaryServerInfo{FullMethod: "/example.Catalog/Check"}, check)
+		},
+	}},
+	Streams: []grpc.StreamDesc{{
+		StreamName: "Watch",
+		ServerStreams: true,
+		Handler: func(_ any, stream grpc.ServerStream) error {
+			if err := stream.RecvMsg(&emptypb.Empty{}); err != nil {
+				return err
+			}
+			return stream.SendMsg(&emptypb.Empty{})
+		},
+	}},
+}
+srv.RegisterService(desc, struct{}{})
+lis, err := net.Listen("tcp", "127.0.0.1:0")
+if err != nil {
+	panic(err)
+}
+go func() { _ = srv.Serve(lis) }()
+defer srv.Stop()
 
-// 客户端：挂载一元与流式解码拦截器
 conn, err := hfgrpc.NewClient(
-	addr,
+	lis.Addr().String(),
 	hfgrpc.ClientConfig{Credentials: insecure.NewCredentials(), Timeout: 5 * time.Second},
 	grpc.WithChainUnaryInterceptor(grpcerr.UnaryClientInterceptor()),
 	grpc.WithChainStreamInterceptor(grpcerr.StreamClientInterceptor()),
 )
-
-// 1. 一元调用读取结构化错误与自定义 protobuf 详情
+if err != nil {
+	panic(err)
+}
+defer conn.Close()
+ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+defer cancel()
 callErr := conn.Invoke(ctx, "/example.Catalog/Check", &emptypb.Empty{}, &emptypb.Empty{})
 if ae, ok := errors.AsError(callErr); ok {
 	fv, _ := errors.Detail[errors.FieldViolation](callErr)
 	sv, _ := grpcerr.Detail[*wrapperspb.StringValue](callErr)
 	fmt.Println(ae.Code(), ae.Reason(), fv.Field, sv.GetValue(), errors.IsRemote(callErr))
+	// INVALID_ARGUMENT INVALID_SKU sku audit-9 true
 }
 
-// 2. 流式调用正常结束保留 io.EOF，错误自动解码为 Remote *errors.Error
 cs, err := conn.NewStream(ctx, &desc.Streams[0], "/example.Catalog/Watch")
-if err == nil {
-	for {
-		err = cs.RecvMsg(&emptypb.Empty{})
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			// 已解码为 *errors.Error（如 ResourceExhausted + RetryInfo）
-			break
-		}
+if err != nil {
+	panic(err)
+}
+if err := cs.SendMsg(&emptypb.Empty{}); err != nil {
+	panic(err)
+}
+if err := cs.CloseSend(); err != nil {
+	panic(err)
+}
+for {
+	err := cs.RecvMsg(&emptypb.Empty{})
+	if err == io.EOF {
+		fmt.Println("stream complete")
+		break
+	}
+	if err != nil {
+		panic(err)
 	}
 }
 ~~~
@@ -849,22 +907,23 @@ if err == nil {
 ### 2. 公开声明与逐项说明
 
 ~~~text
-const CodeTimeout = -32001
-const CodeCanceled = -32003
-const CodeFailedPrecondition = -32004
-const CodeUnauthenticated = -32005
-const CodePermissionDenied = -32006
-const CodeNotFound = -32007
-const CodeAlreadyExists = -32008
-const CodeAborted = -32009
-const CodeResourceExhausted = -32010
-const CodeUnavailable = -32011
+const CodeTimeout untyped int = -32001
+const CodeCanceled untyped int = -32003
+const CodeFailedPrecondition untyped int = -32004
+const CodeUnauthenticated untyped int = -32005
+const CodePermissionDenied untyped int = -32006
+const CodeNotFound untyped int = -32007
+const CodeAlreadyExists untyped int = -32008
+const CodeAborted untyped int = -32009
+const CodeResourceExhausted untyped int = -32010
+const CodeUnavailable untyped int = -32011
 
 func CountsFailure(err error) bool
 func FromCode(code int) errors.Code
 func FromError(e *rpc.Error) (*errors.Error, bool)
 func ToCode(c errors.Code) int
-func ToError(err error, opts ...Option) *rpc.Error
+func ToError(err error, opts ...Option) error
+func ToRPCError(err error, opts ...Option) *rpc.Error
 func Transient(err error) bool
 
 type Option func(*config)
@@ -874,19 +933,20 @@ func WithRemotePassthrough() Option
 
 | 符号 | 语义与边界 |
 | --- | --- |
-| `ToCode` / `FromCode` | 双向映射 AIP-193 与 JSON-RPC 2.0 错码；`OK` 与非法值映射为 `rpc.InternalError`（`-32603`）；`-32002`（`hf/rpc` 摘流码）归为 `Unavailable` 以便触发瞬时重试换节点，避免与 `CodeCanceled`（`-32003`）冲突。 |
-| `ToError(err, opts...)` | `nil`/typed-nil 返回 `nil`；消息固定裁剪至 1024 字节（UTF-8 安全）；自定义 `*rpc.Error` 会保留其合法 UTF-8 + JSON `Data`；`Data` 默认上限 8192 字节（`WithMaxDataBytes(<=0)` 省略 `Data`），超预算按「丢 `metadata` → 二分裁剪 `errors` → 丢 `errors` → 仅保留 `{code, retry_after_ms}` → 省略 `Data`」有序降级。 |
-| `FromError(e)` | `e == nil` 返回 `(nil, false)`；当 `e.Data` 含合法 AIP-193 `code` 字段时完整还原结构化字段与 `RetryInfo`（毫秒向上防溢出），否则安全回退 `FromCode(e.Code)` 并标记为 Remote。 |
+| `ToCode` / `FromCode` | 双向映射 AIP-193 与 JSON-RPC 2.0 错码；`OK` 与非法值映射为 `rpc.InternalError`（`-32603`）；`-32002`（`hf/rpc` 摘流码）归为 `Unavailable`，仅在策略允许且调用幂等时可重试，避免与 `CodeCanceled`（`-32003`）冲突。 |
+| `ToError(err, opts...)` | 返回 `error`，可直接在 `rpc.Register` 和 `Server.Handle` 中写 `return result, rpcerr.ToError(err)`。成功时返回空接口，保留原结果。 |
+| `ToRPCError(err, opts...)` | 同一编码器的具体指针入口，读取 `Code`、`Message` 和 `Data` 前先判空。消息上限 1024 字节，`Data` 默认上限 8192 字节。超限时依次省略元数据、裁剪字段列表、只保留错码和重试提示，最后省略 `Data`。`WithMaxDataBytes(0)` 关闭 `Data`。 |
+| `FromError(e)` | 空指针返回 `(nil, false)`。可识别的字符串 `code` 和类型正确的扩展字段会还原为远端错误。若 `metadata` 等字段类型错误，`FromError`、`CountsFailure` 和 `Transient` 一致回退到外层数字码。 |
 | `CountsFailure(err)` | 供 `governance.Policy.CountsFailure` 使用；按 `remotePassthrough=true` 归约（远端 4xx 业务错不触熔断），兼容 `*errors.Error`、`*rpc.Error`（含 PHP 4xx 不触熔断）、`rpc.HTTPError`（4xx=false、5xx/其他=true）、`rpc.ErrProtocol`（true）与 `Join` fail-closed。 |
-| `Transient(err)` | 仅当归约结果为 `Unavailable`（包括 `-32002` 摘流、`-32011`、`rpc.HTTPError` 502/503/504）时返回 `true`；`DeadlineExceeded`/`ResourceExhausted`/`Internal`/`ErrProtocol` 均为 `false`，与非瞬时故障 `Join` 时 fail-closed 返回 `false`。 |
+| `Transient(err)` | 仅当归约结果为 `Unavailable`（包括 `-32002` 摘流、`-32011`、`rpc.HTTPError` 502/503/504）时返回 `true`；`Unimplemented`/`DeadlineExceeded`/`ResourceExhausted`/`Internal`/`ErrProtocol` 均为 `false`，与非瞬时故障 `Join` 时 fail-closed 返回 `false`。 |
 
 ### 3. Go 互通与 PHP Hyperf 遗留响应兼容示例
 
 PHP Hyperf 3.x 的 JSON-RPC 2.0 与 `multiplex.default` 服务抛出异常时，`error.data` 通常携带 `{"class":"...","code":404,"message":"..."}`（`code` 为整数而非 AIP-193 字符串），顶层 `error.code` 可能是 `-32000`、`400`、`404`、`500` 或 `-32601`。
 
-`rpcerr.FromError` 会隔离解析 `rpc.Error.Data`：对新版 Go HF 服务完整还原全部结构化字段；对 PHP Hyperf 遗留响应绝不报错或 panic，400/404 自动映射为 `InvalidArgument`/`NotFound`（不触熔断），同时保留原始 `*rpc.Error.Data` 供业务按需解析 PHP `class` 与业务码。
+PHP 的 `data.code` 常为整数。分类以外层数字码为准。例如外层 `-32000` 配合内部 `404` 仍为 `Unknown`，外层 `404` 才是 `NotFound`。若需识别异常类与业务码，从原始 `*rpc.Error.Data` 取值。
 
-以下示例对应 `errors/testdata/examples/rpc_php_e2e_test.go` 与 `errors/rpc/example_test.go`（完整自包含代码，使用框架真实 PHP 互通测试载荷）：
+以下片段对应 `errors/testdata/examples/rpc_php_e2e_test.go` 与 `errors/rpc/example_test.go`。JSON-RPC 2.0 交给 `DecodeReply` 校验版本和请求 ID。Multiplex 的帧正文没有 `jsonrpc`，应按它自己的外层格式解包。两条路径取得 `*rpc.Error` 后都可调用 `rpcerr.FromError`。
 
 ~~~go
 type quoteReq struct {
@@ -939,20 +999,22 @@ if rawRPC, ok := errors.AsType[*hfrpc.Error](decErr); ok {
 	}
 }
 
-// 3. 解码真实 PHP Hyperf Multiplex 错误响应（400/404 不触熔断，500 归为 Internal）
-for _, pe := range []hfrpc.Error{
-	{Code: 400, Message: "The params is invalid.", Data: json.RawMessage(`{"class":"Hyperf\\RpcMultiplex\\Exception\\InvalidArgumentException","code":0,"message":"The params is invalid."}`)},
-	{Code: 404, Message: "Not Found."},
-	{Code: 500, Message: "业务拒绝", Data: json.RawMessage(`{"class":"RuntimeException","code":409,"message":"业务拒绝"}`)},
-	{Code: hfrpc.MethodNotFound, Message: "Method not found"},
-} {
-	remote, _ := rpcerr.FromError(&pe)
-	fmt.Println(pe.Code, "->", remote.Code(), "countsFailure:", rpcerr.CountsFailure(&pe))
+// 3. 从 Multiplex 帧正文取得业务错误
+rawMux := []byte(`{"id":"failure","error":{"code":500,"message":"业务拒绝","data":{"class":"RuntimeException","code":409,"message":"业务拒绝"}},"context":{"key":"error"}}`)
+var frame struct {
+	ID      string       `json:"id"`
+	Failure *hfrpc.Error `json:"error"`
 }
-// 400 -> INVALID_ARGUMENT countsFailure: false
-// 404 -> NOT_FOUND countsFailure: false
-// 500 -> INTERNAL countsFailure: true
-// -32601 -> UNIMPLEMENTED countsFailure: false
+if err := json.Unmarshal(rawMux, &frame); err != nil || frame.ID != "failure" || frame.Failure == nil {
+	panic("unexpected Multiplex reply")
+}
+remote, _ := rpcerr.FromError(frame.Failure)
+fmt.Println(remote.Code(), rpcerr.CountsFailure(frame.Failure)) // INTERNAL true
+
+// 4. 建议只在需要直接访问字段时使用具体类型入口
+if encoded := rpcerr.ToRPCError(errors.NotFound.New("MISSING", "order missing")); encoded != nil {
+	fmt.Println(encoded.Code) // -32007
+}
 ~~~
 
 ### 4. 配合 `governance.Policy` 熔断与瞬时重试
@@ -960,6 +1022,7 @@ for _, pe := range []hfrpc.Error{
 以下示例对应 `errors/rpc/example_test.go` 的 `ExampleCountsFailure`：
 
 ~~~go
+ctx := context.Background()
 breaker, _ := governance.NewBreaker(2, time.Hour)
 policy := governance.Policy{
 	Breaker:       breaker,
@@ -983,5 +1046,5 @@ err := policy.Do(ctx, true, rpcerr.Transient, func(context.Context, int) error {
 	}
 	return nil
 })
-// attempts == 3, err == nil
+fmt.Println(attempts, err) // 3 <nil>
 ~~~

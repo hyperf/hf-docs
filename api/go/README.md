@@ -41,7 +41,7 @@
 | 与 PHP Hyperf 互通订单 | [`interop/orderstore`](database.md#interoporderstore) 读写订单，[`interop/orderqueue`](queue.md#interoporderqueue) 投递订单快照 | 仅供本地互通实验。两个示例包都需要完整模块。 |
 | 按名称调用扩展函数 | [`macro.Registry`](context.md#macro) 在运行时注册和查找函数 | 每个注册表单独保存扩展，共享时传递同一个指针。 |
 | 为方法增加切面 | `aspect.Bind` 直接返回可调用的方法，`aop.Weave` 是编译期标记 | [核对构建方式](../../core/aop.md)，避免漏掉织入步骤。 |
-| 构造业务错误并跨协议传播 | 核心用 [`errors`](errors.md#errors)，HTTP 用 [`errors/http`](errors.md#errorshttp)，JSON-RPC 用 [`errors/rpc`](errors.md#errorsrpc)，gRPC 用 [`errors/grpc`](errors.md#errorsgrpc) | 下游解码的远端错误默认脱敏为 500，跨跳透传需显式 `errors.Expose`。`errors/grpc` 仅在完整模块可用。 |
+| 构造业务错误并跨协议传播 | 核心用 [`errors`](errors.md#errors)，HTTP 用 [`errors/http`](errors.md#errorshttp)，JSON-RPC 用 [`errors/rpc`](errors.md#errorsrpc)，gRPC 用 [`errors/grpc`](errors.md#errorsgrpc) | 远端错误默认隐藏详情。`Unavailable`、`DeadlineExceeded` 和 `ResourceExhausted` 对外映射为 503，其余映射为 500。仅对允许转发的错误使用 `errors.Expose`。`errors/grpc` 仅在完整模块可用。 |
 
 主线 CLI 的随附运行时默认包含 `errors`、`errors/http`、`errors/rpc`、`codec/json`、`macro`、`view/blade`、`rpc/wire`、`openapi`、`httpserver`、`database/transaction`、`poolguard/mysqlsession`、`cache/lru`、`config/provider`、`elasticsearch` 和 `elasticsearch/projection`。选择[需要 Redis 客户端的骨架](../../quick-start/cli.md#选择应用骨架)时还会附带 `counter`。单独选择 `schedule-local` 会编译 go-redis，但不附带 `counter`。`queue-redis` 引入 `queue/redisstream`，而 `queue`、`schedule` 和 `service` 还提供 `queue/redisjob`。
 
@@ -89,7 +89,7 @@
 
 ## 确认应用实际使用的版本
 
-本页对应 [HF f8f9f1b 的公开声明](https://github.com/hyperf/hf/blob/f8f9f1b151161ee889475b8802de33d6ca71245d/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
+本页对应 [HF 21613e2 的公开声明](https://github.com/hyperf/hf/blob/21613e2bd307580cfa0227d21822bc079f0c8407/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
 
 在应用模块根目录执行下列命令。第一条显示模块版本及替换路径，后两条分别查类型和方法。找不到标识符时，先对照当前依赖和[升级说明](../../quick-start/install.md)，不要仅凭 CLI 版本判断。
 
