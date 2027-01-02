@@ -90,6 +90,15 @@ func Exceptions() *web.ExceptionChain {
 
 用 `web.WithErrorHeaders` 给错误附加协议头时，框架会按最终状态筛选。400、401 和 403 可带 `WWW-Authenticate`，405 可带 `Allow`，429 和 503 可带 `Retry-After`。
 
+### 使用 RFC 9457 结构化错误（`errors/http`）
+
+如果需要把 AIP-193 错码、字段校验详情和 `Retry-After` 统一输出为 RFC 9457 `application/problem+json`，可将 `errors/http` 的 `ExceptionHandler` 放在异常链首位，后接 `web.JSONExceptions(nil)`。
+
+- 下游服务解码得到的远端错误（`errors.IsRemote(err) == true`）默认按 fail-closed 脱敏（其中 `Unavailable`/`DeadlineExceeded`/`ResourceExhausted` 归为 503，其余归为 500），避免把内部依赖细节透传给外部调用方；确需跨跳透传时，由业务层显式调用 `errors.Expose(err)`。
+- `Write` 与 `ExceptionHandler` 输出的 JSON 最多 64 KiB，超限时优先保留错码与业务原因。`DecodeResponse` 只解码与 HTTP 状态一致的 `application/problem+json` 对象，其他响应保留原文前 64 KiB。`FromResponse` 在解码失败时按 HTTP 状态兜底，对 429 和 503 还会解析 `Retry-After`。两者都由调用方关闭正文。
+
+完整状态码映射、选项与端到端示例见 [HTTP 错误处理（`errors/http`）](../api/go/errors.md#errorshttp)。
+
 ## 响应已开始写出
 
 一旦提交状态码，写出失败也无法再换成错误响应。框架不会再次调用异常处理器，也不会在已有正文后追加错误信息。要监测写入是否完成，应关注 `Terminated` 事件。

@@ -643,3 +643,10 @@ PHP 的 `ServiceClient` 收到摘流错误后抛出 `RequestException`，错误�
 一元调用的默认超时为 3 秒，单条消息上限默认为 4 MiB。流式调用则要在客户端安装 `StreamClient` 拦截器，在服务端安装 `StreamServer(maxLifetime)`，并给客户端调用上下文设置截止时间。
 
 `CloseSend` 只关闭发送方向。客户端仍要读到 EOF 或终止状态，也可以主动取消上下文。连接可以复用，用完由持有方关闭。服务端可通过 `grpc.Serve` 等待活动请求并按宽限期退出。
+
+### 跨服务结构化错误与 PHP 异常兼容
+
+使用 `github.com/hyperf/hf/errors` 体系时，可以通过对应的协议适配包在 JSON-RPC、PHP Hyperf 遗留服务与 gRPC 之间统一错误语义：
+
+- **JSON-RPC 与 PHP Hyperf 兼容（`errors/rpc`）**：处理器可直接写 `return result, rpcerr.ToError(err)`。要访问 `Code` 或 `Data`，用 `ToRPCError` 并先判空。客户端从 JSON-RPC 响应或 Multiplex 帧中按各自协议提取 `*rpc.Error`，再用 `FromError` 解码为带远端标记的 `*errors.Error`。遇到 PHP Hyperf 3.x 返回的 `400`/`404`/`500` 或 `{"class":"...","code":404,"message":"..."}` 遗留异常载荷时，按外层数字码分类，外层 4xx 不触熔断，业务侧仍可直接从原 `*rpc.Error.Data` 读取 PHP 异常类与业务码。详见 [JSON-RPC 与 PHP 兼容示例](../api/go/errors.md#3-go-互通与-php-hyperf-遗留响应兼容示例)。
+- **gRPC 拦截器与详情传播（`errors/grpc`）**：`hf/grpc.NewServer` 与 `hf/grpc.StreamServer` 已自动转换 `*errors.Error`；如需 `WithPanicHandler`、自定义字节上限或客户端自动解码，安装 `UnaryServerInterceptor`、`StreamServerInterceptor`、`UnaryClientInterceptor` 与 `StreamClientInterceptor`，并支持 `WithProtoDetail` 附着任意自定义 protobuf 详情。详见 [gRPC 错误处理（`errors/grpc`）](../api/go/errors.md#errorsgrpc)。

@@ -259,6 +259,8 @@ func TestPreviewEdit(t *testing.T) {
 
 跨包注解使用闭包时，运行 `hf test -count=1 -coverpkg=./... -coverprofile=cover.out .`，让覆盖范围同时包含声明包和目标包。HF 将虚拟绑定中执行的闭包计数归回原声明。用 `go tool cover -func=cover.out` 查看统计，或用 `go tool cover -html=cover.out -o cover.html` 检查源码命中行。Go 在合并前打印的覆盖率百分比可能包含虚拟副本，核对代码覆盖情况请使用生成的报告。
 
+Go 1.28 可以复用上次生成的覆盖率源码。验证跨包织入时保留构建缓存，再运行一次相同命令并追加编译参数。例如目标包为 `example.org/addons/shared` 时，在最后的 `.` 前加入 `-gcflags=example.org/addons/shared=-N`。两次运行都应命中目标切面，覆盖率仍指向原声明。
+
 通过公开方法分别断言正常结果和守卫拒绝的错误。针对内部调用也应覆盖一次拒绝路径。参见[同一组测试验证迁移前后行为](../core/aop-migration.md)。若项目提交了注释快照，在测试前运行 `hf aop sync --check`，避免自动同步掩盖过期内容。
 
 ## 运行组件示例

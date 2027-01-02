@@ -110,6 +110,16 @@ HTTP JSON-RPC 客户端共用的熔断器在冷却后只放行一个探测。连
 
 如果退避期间调用方取消、下一次尝试被本地令牌桶拒绝，或选址时快照过期，之前的节点故障仍计入对应节点。默认情况下，服务熔断器的状态保持不变。
 
+### 配合 `errors/rpc` 区分业务错误与依赖故障
+
+调用方同时处理 `*errors.Error`、`*rpc.Error` 和 `rpc.HTTPError` 时，可直接把 `errors/rpc` 提供的 `CountsFailure` 赋给 `Policy.CountsFailure`，并将 `Transient` 传入 `Policy.Do`：
+
+- 本地 `NotFound`、`InvalidArgument` 等拒绝保持熔断状态，释放半开探测名额。收到远端业务响应会清除连续失败计数，半开时恢复放行。传入原始 `*rpc.Error` 和解码后的远端错误结果一致。窗口熔断器在正常放行期间仍按窗口累计故障。
+- `Unimplemented`（HTTP 501 或 RPC `-32601`）会计入依赖故障，不自动重试。取消码 `-32003` 不计入故障。摘流码 `-32002` 对应 `Unavailable`，仅在幂等且有剩余预算时才会重试。
+- `Unavailable`、解码为 `Unavailable` 的 `*rpc.Error` 及传输层 `rpc.HTTPError` 502/503/504 归类为可重试瞬时故障，多错误 `Join` 树按 fail-closed 判定。
+
+完整用法见 [配合 `governance.Policy` 熔断与瞬时重试](../api/go/errors.md#4-配合-governancepolicy-熔断与瞬时重试)。
+
 ## 一组服务共同启动和退出
 
 所有监听器就绪后，调用 `discovery.RegisterGroup(ctx, registry, instances)`。每个实例使用不同的 ID，URL 显式写出端口。假设按 A、B、C 的顺序注册，C 注册失败，客户端会先撤回 B，再撤回 A。若已经全部注册成功，任一心跳失败都会停止同组心跳并撤回全组。

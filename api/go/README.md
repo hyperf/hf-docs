@@ -20,6 +20,7 @@
 | 如何处理已提交但还没发出的通知 | [`queue/outbox.Store`](queue.md#queueoutbox) · [补发示例](../../services/queue.md#用事务-outbox-补发通知) |
 | RPC 写入超时后如何确认结果 | [客户端与回包](rpc.md#客户端与回包) · [核对业务提交](../../services/governance.md#判断超时后的调用结果) |
 | RPC 重试时能否换一个节点 | [`discovery.Pool`](discovery.md#节点选择与故障处理) · [客户端与回包](rpc.md#客户端与回包) |
+| 如何跨 HTTP、gRPC、JSON-RPC 传递结构化错误并兼容 PHP 异常 | [设计理念与边界](errors.md#设计理念与边界) · [PHP Hyperf 兼容示例](errors.md#3-go-互通与-php-hyperf-遗留响应兼容示例) |
 
 ## 选择应用入口
 
@@ -40,8 +41,9 @@
 | 与 PHP Hyperf 互通订单 | [`interop/orderstore`](database.md#interoporderstore) 读写订单，[`interop/orderqueue`](queue.md#interoporderqueue) 投递订单快照 | 仅供本地互通实验。两个示例包都需要完整模块。 |
 | 按名称调用扩展函数 | [`macro.Registry`](context.md#macro) 在运行时注册和查找函数 | 每个注册表单独保存扩展，共享时传递同一个指针。 |
 | 为方法增加切面 | `aspect.Bind` 直接返回可调用的方法，`aop.Weave` 是编译期标记 | [核对构建方式](../../core/aop.md)，避免漏掉织入步骤。 |
+| 构造业务错误并跨协议传播 | 核心用 [`errors`](errors.md#errors)，HTTP 用 [`errors/http`](errors.md#errorshttp)，JSON-RPC 用 [`errors/rpc`](errors.md#errorsrpc)，gRPC 用 [`errors/grpc`](errors.md#errorsgrpc) | 远端错误默认隐藏详情。`Unavailable`、`DeadlineExceeded` 和 `ResourceExhausted` 对外映射为 503，其余映射为 500。仅对允许转发的错误使用 `errors.Expose`。`errors/grpc` 仅在完整模块可用。 |
 
-主线 CLI 的随附运行时默认包含 `codec/json`、`macro`、`view/blade`、`rpc/wire`、`openapi`、`httpserver`、`database/transaction`、`poolguard/mysqlsession`、`cache/lru`、`config/provider`、`elasticsearch` 和 `elasticsearch/projection`。选择[需要 Redis 客户端的骨架](../../quick-start/cli.md#选择应用骨架)时还会附带 `counter`。单独选择 `schedule-local` 会编译 go-redis，但不附带 `counter`。`queue-redis` 引入 `queue/redisstream`，而 `queue`、`schedule` 和 `service` 还提供 `queue/redisjob`。
+主线 CLI 的随附运行时默认包含 `errors`、`errors/http`、`errors/rpc`、`codec/json`、`macro`、`view/blade`、`rpc/wire`、`openapi`、`httpserver`、`database/transaction`、`poolguard/mysqlsession`、`cache/lru`、`config/provider`、`elasticsearch` 和 `elasticsearch/projection`。选择[需要 Redis 客户端的骨架](../../quick-start/cli.md#选择应用骨架)时还会附带 `counter`。单独选择 `schedule-local` 会编译 go-redis，但不附带 `counter`。`queue-redis` 引入 `queue/redisstream`，而 `queue`、`schedule` 和 `service` 还提供 `queue/redisjob`。
 
 同一文件需要运行时和组件配置时，为组件使用明确的导入别名，例如 `dbcomponent "github.com/hyperf/hf/components/database"`。这样 `dbcomponent.Options` 和 `database.Session` 可以共用。其余可按需使用 `queuecomponent`、`rediscomponent`、`sentrycomponent`。若同时使用原生 gRPC 与 HF，保留 `grpc.Server`，把 `github.com/hyperf/hf/grpc` 导入为 `hfgrpc`。组件发现所用的 `//hyperf:component` 空白导入仍需保留。
 
@@ -87,7 +89,7 @@
 
 ## 确认应用实际使用的版本
 
-本页对应 [HF f8f9f1b 的公开声明](https://github.com/hyperf/hf/blob/f8f9f1b151161ee889475b8802de33d6ca71245d/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
+本页对应 [HF 21613e2 的公开声明](https://github.com/hyperf/hf/blob/21613e2bd307580cfa0227d21822bc079f0c8407/internal/apicheck/testdata/api.txt)。分组页中的源码链接跟随框架主线。已创建的应用可能使用随附运行时、本地替换或固定版本，升级 CLI 不会自动升级它们。
 
 在应用模块根目录执行下列命令。第一条显示模块版本及替换路径，后两条分别查类型和方法。找不到标识符时，先对照当前依赖和[升级说明](../../quick-start/install.md)，不要仅凭 CLI 版本判断。
 
@@ -146,6 +148,10 @@ go doc github.com/hyperf/hf/database.Repository.ChunkByID
 | [`discovery`](discovery.md#discovery) | 服务注册、节点解析与快照更新 | 服务发现与治理 |
 | [`elasticsearch`](orm.md#elasticsearch) | 调用搜索接口并检查批量写入结果 | ORM 与索引 |
 | [`elasticsearch/projection`](orm.md#elasticsearchprojection) | 将模型变更投影到 Elasticsearch 索引 | ORM 与索引 |
+| [`errors`](errors.md#errors) | 标准库兼容错误、单次抓栈、AIP-193 结构化错误与脱敏日志 | 错误处理与跨协议传播 |
+| [`errors/grpc`](errors.md#errorsgrpc) | gRPC 状态码、protobuf 详情编解码与一元/流式拦截器 | 错误处理与跨协议传播 |
+| [`errors/http`](errors.md#errorshttp) | RFC 9457 Problem+JSON 异常处理器、写出与响应解码 | 错误处理与跨协议传播 |
+| [`errors/rpc`](errors.md#errorsrpc) | JSON-RPC 2.0 错误转换、PHP 遗留载荷兼容与熔断重试分类 | 错误处理与跨协议传播 |
 | [`event`](context.md#event) | 注册监听器和分发事件 | 上下文、事件与并行任务 |
 | [`filesystem`](cache.md#filesystem) | 管理文件和存储对象 | 缓存与存储 |
 | [`governance`](discovery.md#governance) | 限流、熔断与重试策略 | 服务发现与治理 |
