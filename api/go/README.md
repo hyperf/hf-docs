@@ -20,7 +20,7 @@
 | 如何处理已提交但还没发出的通知 | [`queue/outbox.Store`](queue.md#queueoutbox) · [补发示例](../../services/queue.md#用事务-outbox-补发通知) |
 | RPC 写入超时后如何确认结果 | [客户端与回包](rpc.md#客户端与回包) · [核对业务提交](../../services/governance.md#判断超时后的调用结果) |
 | RPC 重试时能否换一个节点 | [`discovery.Pool`](discovery.md#节点选择与故障处理) · [客户端与回包](rpc.md#客户端与回包) |
-| 如何跨 HTTP、gRPC、JSON-RPC 传递结构化错误并兼容 PHP 异常 | [设计理念与边界](errors.md#设计理念与边界) · [PHP Hyperf 兼容示例](errors.md#go-互通与-php-hyperf-遗留响应兼容示例) |
+| 如何跨 HTTP、gRPC、JSON-RPC 传递结构化错误并兼容 PHP 异常 | [设计理念与边界](errors.md#设计理念与边界) · [PHP Hyperf 兼容示例](errors.md#3-go-互通与-php-hyperf-遗留响应兼容示例) |
 
 ## 选择应用入口
 

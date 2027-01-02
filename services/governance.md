@@ -117,7 +117,7 @@ HTTP JSON-RPC 客户端共用的熔断器在冷却后只放行一个探测。连
 - `NotFound`、`InvalidArgument`、`Canceled` 等客户端或中性错误不计入熔断故障，也不重试；
 - `Unavailable`、解码为 `Unavailable` 的 `*rpc.Error` 及 HTTP 502/503/504 归类为可重试瞬时故障，多错误 `Join` 树按 fail-closed 判定。
 
-完整用法见 [配合 `governance.Policy` 熔断与瞬时重试](../api/go/errors.md#配合-governancepolicy-熔断与瞬时重试)。
+完整用法见 [配合 `governance.Policy` 熔断与瞬时重试](../api/go/errors.md#4-配合-governancepolicy-熔断与瞬时重试)。
 
 ## 一组服务共同启动和退出
 
